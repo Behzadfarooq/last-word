@@ -48,6 +48,7 @@ Tests: `python3 -m unittest test_last_word` in this folder.
 
 ## Known limits
 
+- It is new. Tried so far on macOS: in real Codex runs, where it raised an opposite order by itself and stopped a working agent, and switched on in live Claude Code chats, where no clash has come up yet.
 - It sees one project at a time: the worktrees of one repository count as one, two repositories do not.
 - A chat hears about the others when you write in it. If you write only in the other chat, that one tells you.
 - A passed-on order reaches a chat between two steps, or with your next message there if it is idle. It cannot interrupt a step: an agent that does everything in one long command hears it when that is done.
