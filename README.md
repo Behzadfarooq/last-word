@@ -1,0 +1,60 @@
+# last-word
+
+A skill for Claude Code and Codex, for people who work in several chats at once. You tell one agent to set up a separate server. Two minutes later, in another chat, you say "no, nothing separate". The first agent never hears it and keeps building.
+
+last-word makes your newest word count everywhere. The agent you are talking to says something like:
+
+> At 3:35 you told the Codex chat "Drive setup" to set up the separate server and app. Shall I tell it that you dropped them?
+
+Say yes, and that chat gets your words at its next step, even while it is working.
+
+## How it works
+
+```
+you type in a chat ──> a hook remembers it for a day, on your computer
+                         │
+                         └─> with each message, the agent hears what you told the other chats
+                             of the same project since, and what those agents had just asked you
+                                 │
+                                 └─> it judges: a clash, or two parts of one job?
+                                         │
+                       only for a clash: it asks you ── yes ──> the other chat gets your newest order, word for word
+```
+
+The script compares no words and calls no model. "No, nothing separate" has almost no word in common with the order it cancels; only the agent you say it to knows what it is about. So the script puts the orders in front of that agent, once, and the agent judges.
+
+A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 tokens. I gave ten of those moments to Claude and to Codex. Both found the one known mix-up. Codex was silent on the other nine, Claude on eight of them.
+
+## Install
+
+```bash
+git clone https://github.com/Behzadfarooq/last-word ~/.claude/skills/last-word
+mkdir -p ~/.agents/skills && ln -s ~/.claude/skills/last-word ~/.agents/skills/   # also use it from Codex
+python3 -I ~/.claude/skills/last-word/last_word.py on
+```
+
+`on` adds one hook to `~/.claude/settings.json` and `~/.codex/hooks.json` and leaves everything else in them alone; `off` takes it out. Codex asks you to review a new hook before it runs it: type `/hooks` there. It needs Python 3.9 or newer on macOS or Linux, and nothing else.
+
+## Use
+
+Just work. To look back over a project's day, type `/last-word` (Claude Code) or `$last-word` (Codex). [SKILL.md](SKILL.md) is what the agent follows. By hand:
+
+```bash
+python3 -I last_word.py list                # your orders of the last day, in the chats of the project you are in
+python3 -I last_word.py tell <a> <b>        # give the chat of the older of two orders the newer one
+```
+
+Tests: `python3 -m unittest test_last_word` in this folder.
+
+## Known limits
+
+- It sees one project at a time: the worktrees of one repository count as one, two repositories do not.
+- A chat hears about the others when you write in it. If you write only in the other chat, that one tells you.
+- A passed-on order reaches a chat between two steps, or with your next message there if it is idle. It cannot interrupt a step: an agent that does everything in one long command hears it when that is done.
+- The agent judges, so it can miss a clash or ask about something that is none. It never stops a chat without your yes.
+- Something another program types for you into a chat can count as your order.
+
+## What leaves your machine
+
+- **The script sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
+- **What the agent is shown goes to its model provider,** like everything in a chat. So words you typed in a Codex chat can reach Anthropic through a Claude chat of the same project, and the other way round. Leave it off if you keep the two apart on purpose.
