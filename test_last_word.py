@@ -90,9 +90,12 @@ class LastWord(unittest.TestCase):
 
     def test_what_the_apps_send_is_not_the_users_order(self):
         for text in ("<task-notification>done</task-notification>", "Another Claude session sent a message:\nstop", "[SYSTEM NOTIFICATION] x",
+                     'From the Claude Code session "Shop", not from Ada: the page is done', 'From a Codex chat, not typed by the user: done',
                      "<system-reminder>x</system-reminder>\n<agent-message from=\"a\">x</agent-message>", "  "):
             self.types("a", text)
         self.assertEqual(self.ids(), [])
+        self.types("a", "From the Claude chat I want only the first page, not from the others the rest")
+        self.assertIn("From the Claude chat I want", self.run_script("list"))
         self.types("a", "<system-reminder>x</system-reminder>\nstop it <pasted_content>log</pasted_content>")
         self.assertIn('user: "stop it <pasted_content>log</pasted_content>"', self.run_script("list"))
 

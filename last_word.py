@@ -17,8 +17,9 @@ CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 KEEP = 24 * 3600    # seconds an order is remembered
 RECENT = 4 * 3600   # orders older than this are not shown to a chat that has not seen them
 SHOWN = 8           # orders shown with one message, at most; the newest ones
-# What the apps themselves send as a message: reports of helpers, of other sessions, of finished jobs, a summary.
-MACHINE = re.compile(r"\s*(?:<(?:task-notification|agent-message|cross-session-message|teammate-message|scheduled-task|side-sessions-event|ci-monitor-event|local-command|command-|bash-)|\[SYSTEM|Another Claude session sent|This session is being continued|Base directory for this skill)")
+# What the apps themselves send as a message: reports of helpers, of other sessions, of finished jobs, a summary. And what
+# an agent sends into a Codex chat, which looks typed: it opens with 'From the Claude Code session "…", not from <user>:'.
+MACHINE = re.compile(r"\s*(?:<(?:task-notification|agent-message|cross-session-message|teammate-message|scheduled-task|side-sessions-event|ci-monitor-event|local-command|command-|bash-)|\[SYSTEM|Another Claude session sent|From (?:the|a|an) (?:Claude|Codex)[^\n:]{0,120}, not (?:from|typed by) [^\n:]{1,40}:|This session is being continued|Base directory for this skill)")
 # What an app puts around the user's words. Inside them it would be theirs.
 REMINDER = re.compile(r"\A(?:\s*<system-reminder[^>]*>.*?</system-reminder[^>]*>)+|(?:<system-reminder[^>]*>(?:(?!<system-reminder).)*?</system-reminder[^>]*>\s*)+\Z", re.S)
 

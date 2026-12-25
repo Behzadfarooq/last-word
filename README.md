@@ -52,7 +52,7 @@ Tests: `python3 -m unittest test_last_word` in this folder.
 - A chat hears about the others when you write in it. If you write only in the other chat, that one tells you.
 - A passed-on order reaches a chat between two steps, or with your next message there if it is idle. It cannot interrupt a step: an agent that does everything in one long command hears it when that is done.
 - The agent judges, so it can miss a clash or ask about something that is none. It never stops a chat without your yes.
-- Something another program types for you into a chat can count as your order.
+- Something another program types into a chat for you can count as your order. An agent that writes into a Codex chat should open with `From the Claude Code session "…", not from <you>:`; that is not taken for yours.
 
 ## What leaves your machine
 
