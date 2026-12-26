@@ -9,7 +9,7 @@ The hook remembers what the user types (in ~/.last-word, for a day). With each m
 the user told the other chats of the same project since. Whether two orders clash is for the agent to judge, because
 only it knows what "yes, do that" was about here. It never stops or tells anyone by itself, uses no network and no model.
 """
-import argparse, contextlib, datetime, fcntl, glob, json, os, re, shlex, sqlite3, subprocess, sys, tempfile, time
+import argparse, contextlib, datetime, fcntl, glob, json, os, pwd, re, shlex, sqlite3, subprocess, sys, tempfile, time
 
 HOME = os.path.expanduser("~/.last-word")
 CLAUDE = os.path.expanduser("~/.claude/settings.json")
@@ -17,9 +17,11 @@ CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 KEEP = 24 * 3600    # seconds an order is remembered
 RECENT = 4 * 3600   # orders older than this are not shown to a chat that has not seen them
 SHOWN = 8           # orders shown with one message, at most; the newest ones
+ME = "|".join(map(re.escape, {pwd.getpwuid(os.getuid()).pw_name, *re.findall(r"\w+", pwd.getpwuid(os.getuid()).pw_gecos)}))   # the user's names on this computer
 # What the apps themselves send as a message: reports of helpers, of other sessions, of finished jobs, a summary. And what
-# an agent sends into a Codex chat, which looks typed: it opens with 'From the Claude Code session "…", not from <user>:'.
-MACHINE = re.compile(r"\s*(?:<(?:task-notification|agent-message|cross-session-message|teammate-message|scheduled-task|side-sessions-event|ci-monitor-event|local-command|command-|bash-)|\[SYSTEM|Another Claude session sent|From (?:the|a|an) (?:Claude|Codex)[^\n:]{0,120}, not (?:from|typed by) [^\n:]{1,40}:|This session is being continued|Base directory for this skill)")
+# an agent sends into a chat, which looks typed: it opens with 'From the Claude Code session "…", not from <user>:' or
+# 'From Codex …, not <user>.'
+MACHINE = re.compile(r"\s*(?:<(?:task-notification|agent-message|cross-session-message|teammate-message|scheduled-task|side-sessions-event|ci-monitor-event|local-command|command-|bash-)|\[SYSTEM|Another Claude session sent|From (?:the|a|an) (?:Claude|Codex)[^\n:]{0,120}, not (?:from|typed by) [^\n:]{1,40}:|From (?:Claude|Codex)\b[^\n]{0,120}?, not (?:from |typed by )?(?i:%s)\b|This session is being continued|Base directory for this skill)" % ME)
 # What an app puts around the user's words. Inside them it would be theirs.
 REMINDER = re.compile(r"\A(?:\s*<system-reminder[^>]*>.*?</system-reminder[^>]*>)+|(?:<system-reminder[^>]*>(?:(?!<system-reminder).)*?</system-reminder[^>]*>\s*)+\Z", re.S)
 

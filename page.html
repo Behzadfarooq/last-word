@@ -50,6 +50,8 @@ button.head:hover { background: var(--hover); }
 .item b { font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .item .side { text-align: right; font-size: 13px; color: var(--soft); white-space: nowrap; }
 .item .note { color: var(--soft); font-size: 14px; }
+.app { border: 1px solid var(--rule); border-radius: 5px; padding: 1px 6px; margin-right: 8px; font-size: 12px; color: var(--ink); }
+.hand { display: flex; gap: 8px; align-items: center; color: var(--ink); }
 .item .from { max-width: 13em; overflow: hidden; text-overflow: ellipsis; align-self: end; }
 .item.more { display: block; padding-left: 37px; color: var(--soft); font-size: 14px; }
 
@@ -129,8 +131,9 @@ const mark = group => el("span", { class: "mark " + group, "aria-hidden": "true"
 const count = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const clock = t => new Date(t * 1000).toLocaleString([], { hour: "numeric", minute: "2-digit", ...(data.hours > 24 && { weekday: "short" }) });
 const STATES = { done: "Done", answered: "Answered", overtaken: "You changed your mind", forgotten: "Forgotten", stopped: "No answer" };
-const named = chat => chat.name + (chat.app === "Codex" ? " (Codex)" : "");
+const named = chat => `${chat.name} (${chat.app})`;
 const asks = o => o.group === "waiting" && o === o.chat.orders.at(-1);   // the question came after the last message
+const isOpen = o => ["waiting", "unfinished", "changed"].includes(o.group);
 const title = o => asks(o) ? o.chat.question : o.title || o.text;
 
 function groupOf(o) {
@@ -139,6 +142,18 @@ function groupOf(o) {
   if (o.state === "overtaken") return o.newer && o.newer.chat !== o.chat && o.note !== "heard" && data.now - o.newer.when < 86400 ? "changed" : "done";
   if (["open", "forgotten", "stopped"].includes(o.state)) return "unfinished";
   return o.state === "answered" && !("why" in o) ? "fresh" : ["waiting", "working"].includes(o.state) ? o.state : "done";
+}
+
+/** How many of these are in each app, when both have some. */
+function split(orders) {
+  const claude = orders.filter(o => o.chat.app === "Claude Code").length, codex = orders.length - claude;
+  return claude && codex ? `: ${claude} in Claude Code, ${codex} in Codex` : "";
+}
+
+/** Where an agent is on an unfinished one right now, if one is. */
+function inHand(o) {
+  const work = o.group === "unfinished" && data.byId.get(o.hand);
+  return work && work.state === "working" && "An agent is on it now, in " + named(work.chat) + ".";
 }
 
 /** What there is to know at a glance, in one line. */
@@ -164,7 +179,7 @@ async function send(path, o = {}, said) {
 }
 function finish(path, said) {   // and on to the next one, like a mail program
   const o = data.byId.get(picked), items = visible(), at = items.indexOf(picked);
-  if (send.busy || !o || !["waiting", "unfinished", "changed"].includes(o.group)) return;
+  if (send.busy || !o || !isOpen(o)) return;
   picked = items[at + 1] || items[at - 1] || "";
   $("panes").classList.remove("reading");
   send(path, o, said);
@@ -181,20 +196,21 @@ function pick(id, read) {
 function item(o) {
   const line = gist(o);
   return el("button", { class: "item", "data-id": o.id, "aria-current": String(o.id === picked), onclick: () => pick(o.id, true) },
-    el("b", {}, title(o)), el("span", { class: "side" }, clock(o.group === "waiting" && o.ended || o.when)),
-    el("span", { class: "note" }, line), el("span", { class: "side from" }, named(o.chat)));
+    el("b", {}, title(o)), el("span", { class: "side" }, el("span", { class: "app" }, o.chat.app), clock(o.group === "waiting" && o.ended || o.when)),
+    el("span", { class: "note" }, line, inHand(o) && el("span", { class: "hand" }, mark("working"), inHand(o))), el("span", { class: "side from" }, o.chat.name));
 }
 
 function detail() {
   const o = data.byId.get(picked), box = $("detail");
   box.hidden = !o;
   if (!o) return;
-  const active = ["waiting", "unfinished", "changed"].includes(o.group), fact = (name, text) => text && el("div", {}, el("dt", {}, name), el("dd", {}, text));
+  const active = isOpen(o), fact = (name, text) => text && el("div", {}, el("dt", {}, name), el("dd", {}, text));
   box.replaceChildren(...[
     el("button", { class: "act back", onclick: () => $("panes").classList.remove("reading") }, "Back to the list"),
     el("p", { class: "state" }, mark(o.group), o.chat.archived ? "You archived this chat" : STATES[o.state] || GROUPS[o.group]),
     el("h2", {}, title(o)),
     o.why && el("p", {}, o.why),
+    inHand(o) && el("p", { class: "hand" }, mark("working"), inHand(o)),
     el("div", { class: "acts" },
       o.group === "changed" && !o.note && o.current && el("button", { class: "act main", onclick: () => send("/tell", o) }, "Tell that agent"),
       o.chat.link && el("button", { class: "act" + (o.group === "changed" && o.current ? "" : " main"), onclick: () => send("/open", o) }, "Open the chat"),
@@ -215,21 +231,22 @@ function detail() {
 function draw() {
   const words = $("search").value.trim().toLowerCase(), chat = $("chat").value;
   const every = [...data.byId.values()], has = g => every.filter(o => o.group === g).length;
-  const seen = every.filter(o => (!chat || o.chat.id === chat) && (!words || [o.title, o.text, o.reply, named(o.chat), o.chat.project].join(" ").toLowerCase().includes(words))).sort((a, b) => b.when - a.when);
+  const seen = every.filter(o => (!chat || o.chat.id === chat || o.chat.app === chat) && (!words || [o.title, o.text, o.reply, named(o.chat), o.chat.project].join(" ").toLowerCase().includes(words))).sort((a, b) => b.when - a.when);
   const questions = every.filter(asks).length, left = has("unfinished") + has("changed");
   const says = [questions && count(questions, "chat needs", "chats need") + " your answer", left && count(left, "thing you asked isn’t", "things you asked aren’t") + " finished"].filter(Boolean).join(", and ");
   $("headline").textContent = !every.length ? "You haven’t asked your agents anything in this time." : says ? says + "." : "Nothing needs you right now.";
   document.title = (questions ? `(${questions}) ` : "") + "What I asked my agents";
 
-  const chats = [["", "All chats"], ...data.chats.map(c => { const n = c.orders.filter(o => ["waiting", "unfinished", "changed"].includes(o.group)).length; return [c.id, named(c) + (n ? `, ${n} open` : "")]; })];
-  $("chat").replaceChildren(...chats.map(([id, name]) => el("option", { value: id, selected: id === chat }, name)));
+  const choice = (value, name, orders) => { const n = orders.filter(isOpen).length; return el("option", { value, selected: value === chat }, name + (n ? `, ${n} open` : "")); };
+  $("chat").replaceChildren(choice("", "All chats", every), ...["Claude Code", "Codex"].map(app => el("optgroup", { label: app },
+    choice(app, "All of " + app, every.filter(o => o.chat.app === app)), data.chats.filter(c => c.app === app).map(c => choice(c.id, c.name, c.orders)))));
 
   const held = document.activeElement?.dataset?.id, top = scrollY;
   const groups = Object.entries(GROUPS).map(([group, name]) => {
     const items = seen.filter(o => o.group === group), unfolded = open.has(group) || !!words;
     return items.length && el("section", { class: "group" },
       el("button", { class: "head", "aria-expanded": String(unfolded), onclick: () => { open.has(group) ? open.delete(group) : open.add(group); draw(); } },
-        mark(group), el("h2", {}, name), el("span", { class: "soft" }, items.length), el("span", { class: "fold soft" }, unfolded ? "Hide" : "Show")),
+        mark(group), el("h2", {}, name), el("span", { class: "soft" }, items.length + split(items)), el("span", { class: "fold soft" }, unfolded ? "Hide" : "Show")),
       unfolded && items.slice(0, shown).map(item),
       unfolded && items.length > shown && el("button", { class: "item more", onclick: () => { shown += 50; draw(); } }, `${items.length - shown} more`));
   }).filter(Boolean);
@@ -290,7 +307,7 @@ async function load() {
 }
 
 $("hours").addEventListener("change", () => { $("panes").classList.add("stale"); load(); });
-$("chat").addEventListener("change", () => { $("chat").value ? open.add("done") : open.delete("done"); shown = 50; draw(); });
+$("chat").addEventListener("change", () => { data.chats.some(c => c.id === $("chat").value) ? open.add("done") : open.delete("done"); shown = 50; draw(); });
 $("search").addEventListener("input", () => { shown = 50; if (data) draw(); });
 addEventListener("keydown", e => {
   if (!data || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;

@@ -1,5 +1,5 @@
 """What last_word.py remembers, whom it tells, and what it leaves alone. Run: python3 -m unittest test_last_word (in this folder)."""
-import json, os, re, subprocess, sys, tempfile, time, unittest
+import json, os, pwd, re, subprocess, sys, tempfile, time, unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_word.py")
 
@@ -98,6 +98,14 @@ class LastWord(unittest.TestCase):
         self.assertIn("From the Claude chat I want", self.run_script("list"))
         self.types("a", "<system-reminder>x</system-reminder>\nstop it <pasted_content>log</pasted_content>")
         self.assertIn('user: "stop it <pasted_content>log</pasted_content>"', self.run_script("list"))
+
+    def test_what_an_agent_types_in_the_users_place_is_not_theirs(self):
+        me = pwd.getpwuid(os.getuid()).pw_name
+        for text in ("From Codex migration, not %s. Coordination only." % me, "From Codex Shop front, coordination only, not %s: read the inbox" % me.swapcase(), 'From the Claude Code session "Shop", not typed by %s: done' % me):
+            self.types("a", text)
+        self.assertIn("No orders", self.run_script("list"))
+        self.types("a", "From Codex take the colours, not the fonts. Thanks"), self.types("a", "From Codex, not Claude: use that one")
+        self.assertEqual(len(self.ids()), 2)
 
     def test_a_message_typed_while_claude_works_counts_too(self):
         self.types("a", "build it")

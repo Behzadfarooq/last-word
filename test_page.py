@@ -271,6 +271,15 @@ class Page(unittest.TestCase):
         self.assertIn("SO FAR: done | Build the shop | \nSINCE THEN: I had to take the shop down again.", asked["read"])
         self.assertEqual(self.states()["build it"], "open")
 
+    def test_an_unfinished_one_says_which_work_deals_with_it(self):
+        self.record("a", human("answer Hal", -500), claude(-490, "I have to check the server first."), human("then check it", -400), claude(-390, "Checking.", end="tool_use"))
+        self.check("1 | open 2 | Answer Hal | The server is still being checked.\n2 | open 9 | Check the server | no such number")
+        answer, check = self.chats()[0]["orders"]
+        self.assertEqual((answer["state"], answer["hand"], check["state"], "hand" in check), ("open", check["id"], "working", False))
+        self.assertEqual(self.press("/tell", answer), 404)   # nobody changed their mind here
+        self.record("a", claude(2, "The server is fine."))
+        self.assertIn("SO FAR: open 2 | Answer Hal | The server is still being checked.", self.check("")[0][0]["read"])
+
     def test_what_claude_left_out_is_not_lost(self):
         self.record("a", human("build it", -500), claude(-490, "Later."))
         self.check("1 | open | Build the shop | Not yet.")

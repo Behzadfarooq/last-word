@@ -32,12 +32,12 @@ Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with eve
 | | |
 |---|---|
 | Needs your answer | the question an agent is waiting with |
-| Not finished | what you asked, in a few plain words, and what is still missing |
+| Not finished | what you asked, in a few plain words, what is still missing, and whether an agent is on it now |
 | You changed your mind | you said something else in another chat; one click tells the agent that does not know |
 | Being worked on now | an agent has it |
 | Nothing left to do | done, answered, or replaced by something you said later |
 
-Each one can be opened in its chat, marked as done, or hidden for 12 hours; both can be undone. Arrow keys move, `E` marks as done, `/` searches.
+Each one can be opened in its chat, marked as done, or hidden for 12 hours; both can be undone. Arrow keys move, `E` marks as done, `/` searches. Every line says whether it is in Claude Code or Codex, and you can look at one app or one chat only.
 
 **It keeps itself up to date.** What waits, what is being worked on and which chats you archived come straight from the records both apps keep, within seconds. Whether something is done takes a reader: while you look at the page, your own Claude Code reads each new answer, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A chat you archive or delete waits for nothing any more.
 
@@ -74,7 +74,7 @@ Tests: `python3 -m unittest` in this folder.
 - A chat hears about the others when you write in it. If you write only in the other chat, that one tells you.
 - A passed-on order reaches a chat between two steps, or with your next message there if it is idle. It cannot interrupt a step: an agent that does everything in one long command hears it when that is done.
 - The agent judges, so it can miss a clash or ask about something that is none. It never stops a chat without your yes.
-- Messages that agents push into a Codex chat with `codex queue` are told apart from yours by the number Codex gives them. What you type while Codex works is therefore taken in one step later. Anything another program really types into a chat still counts as yours, unless it opens with `From the Claude Code session "…", not from <you>:`.
+- Messages that agents push into a Codex chat with `codex queue` are told apart from yours by the number Codex gives them. What you type while Codex works is therefore taken in one step later. Anything another program really types into a chat still counts as yours, unless it opens with `From the Claude Code session "…", not from <you>:` or `From Codex …, not <your name>`.
 
 - On the page, "done" means that an agent said so, not that anyone tried it. It reads shortened answers and can be wrong; "Mark as done" overrules it.
 - The page cannot see that a Codex chat waits for a permission, and an agent that writes nothing for 15 minutes counts as stopped unless Claude Code says it is busy.

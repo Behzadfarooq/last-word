@@ -39,7 +39,7 @@ What they asked for: at most 9 plain words, written as the thing to do ("Delete 
 State:
 - done: the agent's answer, or a later one in the list, says that what the order asked for was carried out.
 - answered: there was nothing to carry out (a question, a remark, a greeting) and the agent replied.
-- open: not carried out yet and in hand (it waits for the person, someone else or a later step, or it is STILL BEING WORKED ON), or the answers do not show whether it was.
+- open: not carried out yet and in hand (it waits for the person, someone else or a later step, or it is STILL BEING WORKED ON), or the answers do not show whether it was. If another one in the list that is STILL BEING WORKED ON deals with it, name that one: open <its number>.
 - forgotten: something the order asked for was not carried out and nobody has it in hand: the agent stopped, left it out, or put it off, and no later order or answer in the list deals with it. Not when it waits for the person or someone else, who know about it, and not when a later order replaced it.
 - overtaken <number of the newer order>: a newer order of the person, in any chat, cancels or contradicts it, so that its agent must stop, change or undo something. If several do, name one from the same chat. Not when the newer one only adds to it or comes after it, or when the older one was carried out and stays as it is; a short newer one ("drop it") is about what its own agent had just said.
 The answers are shortened: call an order forgotten only when they show that it was left undone, not because they do not mention it. An order that a later one repeats counts as carried out when the later one was.
@@ -400,18 +400,18 @@ def judge(orders, said, began):
     """Asks about a project's open orders, with what was said there since each was judged, and keeps the judgements."""
     asked = [o for o, _ in orders if o["ask"]]
     since = min((o["read"] for o in asked if o["read"]), default=max(o["read"] for o, _ in orders))
-    against = {o["past"]["by"] for o in asked if o["past"] and "by" in o["past"]}   # the newer orders that overtook some of them
+    others = {past.get("by") or past.get("hand") for past in (o["past"] or {} for o in asked)}   # what they were overtaken by, or were in hand with
     told = []
     for o, chat in orders:
         heard = [text for when, text in said.get(o["id"], []) if not o["past"] or when > (o["read"] if o["ask"] else since)]
-        if o["ask"] or o["id"] in against or o["when"] > since or heard and o["past"] or o["state"] in ("working", "waiting"):   # else settled, and nothing new
+        if o["ask"] or o["id"] in others or o["when"] > since or heard and o["past"] or o["state"] in ("working", "waiting"):   # else settled, and nothing new
             told.append((o, chat, heard))
     number, lines = {o["id"]: n for n, (o, _, _) in enumerate(told, 1)}, []
     for o, chat, heard in told:
         answer = plain(" / ".join(plain(text, 500) for text in heard), 1_000_000)
         answer = answer if len(answer) <= ANSWER else answer[:ANSWER // 3] + " … " + answer[-ANSWER * 2 // 3:]
         past = o["past"] or {}
-        so_far = "%s %s" % (past["state"], number.get(past["by"], "")) if "by" in past else past.get("state")
+        so_far = ("%s %s" % (past.get("state"), number.get(past.get("by") or past.get("hand"), ""))).strip()
         lines.append('%d. %s, chat "%s" (%s)%s\nORDER: %s\n%s' % (
             number[o["id"]], time.strftime("%d %b %H:%M", time.localtime(o["when"])), chat["name"], chat["app"],
             "\nTHE AGENT HAD JUST SAID: " + o["answers"] if o["answers"] and len(o["text"]) < 80 else "", plain(o["text"], 900),
@@ -431,8 +431,9 @@ def judge(orders, said, began):
         if not (n.isdigit() and 0 < int(n) <= len(told) and title and (state in ("done", "answered", "open", "forgotten") or state == "overtaken" and newer.isdigit() and int(n) < int(newer) <= len(told))):
             continue
         o, chat, _ = told[int(n) - 1]
+        other = told[int(newer) - 1][0] if newer.isdigit() and 0 < int(newer) <= len(told) else {}
         if o["ask"] or "why" in o and not chat["archived"] and not {"yours", "later", "note"} & set(o):   # a settled one can come open again
-            new[o["id"]] = {"state": state, "title": o["title"] or title, "why": why, "rests_on": o["rests_on"], "read": began, **({"by": told[int(newer) - 1][0]["id"]} if state == "overtaken" else {})}
+            new[o["id"]] = {"state": state, "title": o["title"] or title, "why": why, "rests_on": o["rests_on"], "read": began, **({"by": other["id"]} if state == "overtaken" else {"hand": other["id"]} if state == "open" and other.get("state") == "working" else {})}
     with ACTING:
         keep(new, began + 2)
 
@@ -441,7 +442,7 @@ def marked(o, how):
     """An order's mark once the user has put it away, or taken that back."""
     if how == "/undo":
         return o["before"]
-    now = {k: o[k] for k in ("title", "state", "why", "by", "read") if k in o}
+    now = {k: o[k] for k in ("title", "state", "why", "by", "hand", "read") if k in o}
     before = dict(now, rests_on=o["rests_on"] if "why" in o else None)   # without a "why" it was never judged: only the title counts
     if how == "/done":
         now = {"title": o["title"], "state": "answered" if o["state"] == "waiting" else "done", "why": "", "read": o["read"], "yours": True}
