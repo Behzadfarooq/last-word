@@ -237,12 +237,13 @@ class Page(unittest.TestCase):
     def test_check_has_claude_judge_what_is_new(self):
         self.record("a", human("build it", -500), claude(-490, "Built it."), human("paint it", -400), claude(-390, "Later."), human("sell it", -300), claude(-290, "Selling."), human("hello", -200), claude(-190, "Hi."))
         self.record("b", human("do not sell it", -100), claude(-90, "All right."), human("wait", -50))
-        (asked,), data = self.check("1 done It is built.\n2 open Painting was put off.\n3 overtaken 5 You said so later.\n4 answered\n5 overtaken 2 an older one cannot\n99 done no such order\n6 done still being worked on\nThat is all.")
+        (asked,), data = self.check("1 | done | Build the shop |\n2 | open | Paint the shop | Painting was put off.\n3 | overtaken 5 | Sell the shop | You want to keep it.\n4 | answered | Say hello\n5 | overtaken 2 | Keep it | an older one cannot\n99 | done | No such order |\n6 | open | Wait | still being worked on\nThat is all.")
         orders = {o["text"]: o for c in data["chats"] for o in c["orders"]}
-        self.assertEqual({t: (o["state"], o.get("why")) for t, o in orders.items()}, {"build it": ("done", "It is built."), "paint it": ("open", "Painting was put off."), "sell it": ("overtaken", "You said so later."),
-                                                                                     "hello": ("answered", ""), "do not sell it": ("answered", None), "wait": ("working", None)})
+        self.assertEqual({t: (o["state"], o["title"], o.get("why")) for t, o in orders.items()}, {
+            "build it": ("done", "Build the shop", ""), "paint it": ("open", "Paint the shop", "Painting was put off."), "sell it": ("overtaken", "Sell the shop", "You want to keep it."),
+            "hello": ("answered", "Say hello", ""), "do not sell it": ("answered", "", None), "wait": ("working", "Wait", None)})   # one still being worked on gets only its title
         self.assertEqual(orders["sell it"]["by"], orders["do not sell it"]["id"])
-        self.assertTrue(asked["read"].endswith("for each of these numbers: 1, 2, 3, 4, 5"))
+        self.assertTrue(asked["read"].endswith("for each of these numbers: 1, 2, 3, 4, 5, 6"))
         self.assertIn("--no-session-persistence", asked["args"])   # it leaves no chat behind
         self.assertEqual(asked["args"][asked["args"].index("--tools") + 1], "")   # what an order says can make it do nothing
         (asked,), _ = self.check("")
@@ -255,7 +256,7 @@ class Page(unittest.TestCase):
     def test_your_word_counts_more_than_a_check_that_was_running(self):
         self.record("a", human("build it", -500), claude(-490, "Built it."))
         self.write("bin/waits", "")
-        self.write("bin/says", "1 forgotten It was left.")
+        self.write("bin/says", "1 | forgotten | Build it | It was left.")
         self.ask("/check", "POST")
         while not os.listdir(os.path.join(self.home, "bin/asked")):
             time.sleep(0.02)
@@ -263,12 +264,12 @@ class Page(unittest.TestCase):
         self.assertEqual(self.press("/done", self.chats()[0]["orders"][0]), 200)
         os.remove(os.path.join(self.home, "bin/waits"))
         self.finished()
-        self.assertEqual((self.chats()[0]["orders"][0]["state"], self.chats()[0]["orders"][0]["why"]), ("answered", "You dismissed its question."))
+        self.assertEqual((self.chats()[0]["orders"][0]["state"], self.chats()[0]["orders"][0]["yours"]), ("answered", True))
 
     def test_a_cancellation_that_was_taken_back_is_judged_again(self):
         self.record("a", human("build it", -500), claude(-490, "Building."))
         self.record("b", human("do not build it", -400), claude(-390, "All right."))
-        self.check("1 overtaken 2 You cancelled it.\n2 done")
+        self.check("1 | overtaken 2 | Build it | You cancelled it.\n2 | done | Leave it |")
         self.record("c", human("build it after all", -300), claude(-290, "All right."))
         self.assertTrue(self.check("")[0][0]["read"].endswith("numbers: 1, 3"))
 
@@ -308,17 +309,54 @@ class Page(unittest.TestCase):
         self.assertEqual(self.press("/done", before), 200)
         self.assertEqual(self.press("/done", before), 404)   # what the click was about has changed
         self.assertEqual((self.states(), self.chats()[0]["question"]), ({"fix the sign": "answered"}, ""))   # a question put aside is no work done
-        self.assertEqual(self.check("1 forgotten no")[0], [])   # nobody is asked about it any more
+        self.assertEqual(self.check("1 | forgotten | Fix the sign | no")[0], [])   # nobody is asked about it any more
         self.record("a", human("so push it", -200), claude(-190, "Pushed."))
         self.press("/done", self.chats()[0]["orders"][1])
         self.assertEqual(self.states()["so push it"], "done")
+
+    def test_done_and_hidden_can_be_undone(self):
+        self.record("a", human("paint it", -300), claude(-290, "Later."), human("fix the sign", -200), claude(-190, "Shall I?"))
+        self.check("1 | open | Paint the shop | Not painted yet.\n2 | open | Fix the sign | It asks first.")
+        def first(): return self.chats()[0]["orders"][0]
+        for button in "/done", "/later":
+            before = first()
+            self.assertEqual([self.press(button, before) for _ in range(2)], [200, 404])   # the second click was about what it was before
+            self.assertEqual((first()["state"], first().get("later", 0) > time.time(), first()["title"]), ("done", False, "Paint the shop") if button == "/done" else ("open", True, "Paint the shop"))
+            self.check("")
+            self.assertNotIn("numbers: 1", str(self.check("")[0]))   # Claude is not asked about it meanwhile
+            self.assertEqual(self.press("/undo", first()), 200)
+            self.assertEqual((first()["state"], first()["why"], "later" in first()), ("open", "Not painted yet.", False))
+        self.assertEqual(self.press("/undo", first()), 404)
+        self.record("b", human("sell it", -100), claude(-90, "You've hit your limit", isApiErrorMessage=True))
+        def sale(): return next(o for c in self.chats() for o in c["orders"] if o["text"] == "sell it")
+        self.assertEqual((sale()["state"], self.press("/done", sale())), ("stopped", 200))
+        self.record("b", {"type": "custom-title", "customTitle": "Shop"})   # a new name is no new answer
+        self.assertEqual(sale()["state"], "done")
+        self.record("b", claude(-10, "Selling it now.", end="tool_use"))
+        self.assertEqual(sale()["state"], "working")
+        asks = self.chats()[0]["orders"][1]
+        self.press("/later", asks)
+        self.assertEqual(self.press("/undo", self.chats()[0]["orders"][1]), 200)
+        self.assertEqual((self.states()["fix the sign"], self.chats()[0]["question"]), ("waiting", "Shall I?"))
+
+    def test_a_dismissed_question_is_gone_for_all_it_was_about(self):
+        path = self.record("a", human("build it", -300), claude(-295, "Building.", end="tool_use"), human("paint it", -290), claude(-280, tool("AskUserQuestion", questions=[{"question": "Red or green?"}]), end="tool_use"))
+        self.assertEqual(self.press("/done", self.chats()[0]["orders"][1]), 200)
+        self.assertEqual((self.states(), self.chats()[0]["question"]), ({"build it": "answered", "paint it": "answered"}, ""))
+        self.write(path, json.dumps({"type": "custom-title", "customTitle": "Shop"}) + "\n", "a")   # a new name is no new answer
+        self.assertEqual(self.states(), {"build it": "answered", "paint it": "answered"})
+        self.assertEqual(self.press("/undo", self.chats()[0]["orders"][0]), 200)
+        self.assertEqual((self.states(), self.chats()[0]["question"]), ({"build it": "waiting", "paint it": "waiting"}, "Red or green?"))
 
     def test_the_other_agent_is_told_with_one_click(self):
         shop = os.path.join(self.home, "shop")
         self.record("a", human("set up a separate server", -300, cwd=shop), claude(-290, "Setting it up."))
         self.record("b", human("no, nothing separate", -200, cwd=shop), claude(-190, "All right."))
-        _, data = self.check("1 overtaken 2\n2 done")
-        old = data["chats"][0]["orders"][0]
+        self.check("1 | overtaken 2 | Set up a server | You want none.\n2 | done | Nothing separate |")
+        self.record("c", human("set it up after all", 2, cwd=shop), claude(3, "All right."))
+        self.assertEqual(self.press("/tell", self.chats()[0]["orders"][0]), 404)   # the user has said more since: that has to be read first
+        os.remove(os.path.join(self.home, ".claude/projects/shop/c.jsonl"))
+        old = self.chats()[0]["orders"][0]
         self.assertEqual([self.press("/tell", old) for _ in range(2)], [200, 404])   # once is enough
         self.assertEqual(self.chats()[0]["orders"][0]["note"], "left")
         step = {"session_id": "a", "transcript_path": os.path.join(self.home, ".claude/projects/shop/a.jsonl"), "cwd": shop, "hook_event_name": "PostToolUse"}
@@ -339,7 +377,7 @@ class Page(unittest.TestCase):
         self.record("a", human("build it", -300), claude(-290, "Built."))
         page, body = self.ask("/")
         self.assertEqual((page.status, "connect-src 'self'" in page.headers["Content-Security-Policy"], "build it" in body), (200, True, False))
-        for path, method in (("/", "GET"), ("/data", "GET"), ("/check", "POST"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST")):
+        for path, method in (("/", "GET"), ("/data", "GET"), ("/check", "POST"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST"), ("/later", "POST"), ("/undo", "POST")):
             self.assertEqual(self.ask(path, method, key="")[0].status, 404)
             self.assertEqual(self.ask(path, method, key="ключ")[0].status, 404)
             self.assertEqual(self.ask(path, method, host="evil.example:%d" % self.address.port)[0].status, 404)

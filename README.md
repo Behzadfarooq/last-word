@@ -27,17 +27,19 @@ A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 t
 
 ## The page
 
-Say "open my page" to any agent. You get one page with everything you asked your agents in the last day, three days or week, in Claude Code and Codex together:
+Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It works like a mail inbox: what needs you is on top, what is done is folded away, and a click shows the details beside the list.
 
 | | |
 |---|---|
-| Waiting for you | the question an agent is stuck on, and a button that opens its chat |
-| Not finished | nobody said it is done, and what is missing |
-| Overtaken | you said something else later; one click tells the agent that only knows the old order |
-| Working on it | an agent has it now |
-| Done | its agent says so |
+| Needs your answer | the question an agent is waiting with |
+| Not finished | what you asked, in a few plain words, and what is still missing |
+| You changed your mind | you said something else in another chat; one click tells the agent that does not know |
+| Being worked on now | an agent has it |
+| Nothing left to do | done, answered, or replaced by something you said later |
 
-Waiting, working and answered come straight from the records both apps keep. Whether an answer means *done* takes a reader: press **Check** and your own Claude Code reads the answers you have not checked yet, without any tools and without leaving a chat behind. For one very full day (300 orders in 16 chats) that took about a minute and roughly 150,000 tokens; later checks read only what is new, with the rest of that project's orders in short.
+Each one can be opened in its chat, marked as done, or hidden for 12 hours; both can be undone. Arrow keys move, `E` marks as done, `/` searches.
+
+What waits and what is being worked on comes straight from the records both apps keep. For the rest somebody has to read the answers: press **Refresh**, and your own Claude Code reads the new ones, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A very full day (300 messages in 16 chats) takes one to two minutes and roughly 150,000 tokens; after that it reads only what is new, with the rest of that project's messages in short.
 
 It works on what the apps already recorded, so you see your past days at once, with or without the hook.
 
@@ -53,7 +55,7 @@ python3 -I ~/.claude/skills/last-word/last_word.py on
 
 ## Use
 
-Just work. To look back over a project's day, type `/last-word` (Claude Code) or `$last-word` (Codex). [SKILL.md](SKILL.md) is what the agent follows. By hand:
+Just work. To see your page, type `/last-word` (Claude Code) or `$last-word` (Codex). To look for opposite orders in a project, ask "did I tell two chats different things?". [SKILL.md](SKILL.md) is what the agent follows. By hand:
 
 ```bash
 python3 -I last_word.py list                # your orders of the last day, in the chats of the project you are in
@@ -72,11 +74,11 @@ Tests: `python3 -m unittest` in this folder.
 - The agent judges, so it can miss a clash or ask about something that is none. It never stops a chat without your yes.
 - Messages that agents push into a Codex chat with `codex queue` are told apart from yours by the number Codex gives them. What you type while Codex works is therefore taken in one step later. Anything another program really types into a chat still counts as yours, unless it opens with `From the Claude Code session "…", not from <you>:`.
 
-- On the page, "done" means that an agent said so, not that anyone tried it. The check reads shortened answers and can be wrong; "It's done" on a row overrules it.
+- On the page, "done" means that an agent said so, not that anyone tried it. It reads shortened answers and can be wrong; "Mark as done" overrules it.
 - The page cannot see that a Codex chat waits for a permission, and an agent that writes nothing for 15 minutes counts as stopped unless Claude Code says it is busy.
 
 ## What leaves your machine
 
-- **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. "Check" sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
+- **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. "Refresh" sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
 - **The hook sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
 - **What the agent is shown goes to its model provider,** like everything in a chat. So words you typed in a Codex chat can reach Anthropic through a Claude chat of the same project, and the other way round. Leave it off if you keep the two apart on purpose.
