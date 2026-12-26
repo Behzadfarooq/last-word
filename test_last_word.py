@@ -109,6 +109,41 @@ class LastWord(unittest.TestCase):
         self.assertEqual(self.run_script("list").count('user: "'), 3)
         self.assertIn('user: "no, stop"', self.types("a", "and now?"))
 
+    def codex(self, *lines):
+        """What Codex writes into the record of chat "a": the beginning of a turn, a message as (its text, the sender's number for it), or anything else."""
+        with open(os.path.join(self.home, ".codex/sessions/a.jsonl"), "a") as f:
+            for l in lines:
+                payload = l if isinstance(l, dict) else {"type": "task_started", "turn_attribution": {"turn_id": "t", "turn_trigger": l}, "turn_id": "t"} if isinstance(l, str) else {
+                    "type": "item_completed", "item": {"type": "UserMessage", "id": l[0], "client_id": l[1], "content": [{"type": "text", "text": l[0]}]}}
+                f.write(json.dumps({"timestamp": NOW, "type": "event_msg", "payload": payload}, separators=(",", ":")) + "\n")
+
+    def test_what_an_agent_sends_into_codex_is_not_the_users_order(self):
+        agent = "01a2ab61-81b7-7900-91fb-a272fd06b977"
+        self.codex("queue")
+        self.types("a", "The Mac is free for you now", app="codex", turn_id="t")
+        self.codex(("The Mac is free for you now", agent))
+        self.works("a", app="codex", turn_id="t")
+        self.types("a", "Publish when you are ready", app="codex", turn_id="t")   # in the middle of a turn
+        self.codex(("Publish when you are ready", agent))
+        self.works("a", app="codex", turn_id="t")
+        self.assertIn("No orders", self.run_script("list"))
+
+    def test_what_the_user_types_into_codex_counts_once(self):
+        self.codex({"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"type": "text", "text": "Shall I?"}]}}, "composer")
+        self.types("a", "build it", app="codex", turn_id="t")
+        self.assertIn("build it", self.types("b", "go on"))   # at once
+        self.codex(("build it", "86772a52-7613-412d-9a53-b16d060ca7f9"), {"type": "a big picture", "data": "x" * 600000})
+        self.works("a", app="codex", turn_id="t")
+        self.types("a", "paint it red", app="codex", turn_id="t")   # in the middle of a turn
+        self.codex(("paint it red", "40C504DA-6FF8-400E-B54A-178B2220C941"))
+        self.works("a", app="codex", turn_id="t")
+        self.assertIn("paint it red", self.types("b", "and now?"))
+        self.codex("queue")
+        self.types("a", "sell it", app="codex", turn_id="t")   # begun by an agent, or so it seems
+        self.codex(("sell it", None))
+        self.works("a", app="codex", turn_id="t")
+        self.assertCountEqual(re.findall(r'user: "(.*)"', self.run_script("list")), ["build it", "go on", "paint it red", "and now?", "sell it"])
+
     def test_shows_what_a_short_answer_was_about(self):
         self.record("a", says("Shall I delete the old page?", at(-60)),
                     {"type": "custom-title", "customTitle": "Caf\u00e9 \"menu\""})

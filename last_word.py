@@ -70,7 +70,7 @@ def moment(iso):
 
 
 def typed_meanwhile(path, start):
-    """(text, time) of what the user typed while Claude was working, which only its record holds, and where that ends now."""
+    """(text, time) of what the user typed since, as the chat's record has it, and where that ends now."""
     typed = []
     with open(path, "rb") as f:
         f.seek(start)
@@ -85,7 +85,24 @@ def typed_meanwhile(path, start):
                     if (sent.get("origin") or {}).get("kind") == "human":
                         text = sent["prompt"]
                         typed.append((text if isinstance(text, str) else "\n".join(b.get("text", "") for b in text), moment(r["timestamp"])))
+            elif b'"UserMessage"' in line and b'"item_completed"' in line:   # Codex's
+                with contextlib.suppress(ValueError, KeyError):
+                    r = json.loads(line)
+                    message = r["payload"]["item"]
+                    if (message.get("client_id") or "")[14:15] != "7":   # `codex queue`, which agents use, numbers its messages by time (UUID 7); the apps do not
+                        typed.append(("\n".join(b.get("text") or "" for b in message["content"]), moment(r["timestamp"])))
     return typed, start
+
+
+def surely_typed(tail, turn):
+    """Whether the message a Codex hook was called with is the user's. Agents send messages too, and only the record, once
+    the message is in it, tells them apart; but the first message of a turn that the user began is theirs."""
+    for line in reversed(tail):
+        if '"task_started"' in line and turn in line:
+            return not re.search(r'"turn_trigger":"(?:queue|app_tool_send_message|resume_interrupted_task)"', line)
+        if '"UserMessage"' in line and '"item_completed"' in line:
+            break
+    return not tail
 
 
 def tail_of(path):
@@ -140,20 +157,21 @@ def hook(event):
         return ""
     chat, record = event["session_id"], event.get("transcript_path") or ""
     app = "Claude Code" if "/.claude/" in record else "Codex"
-    typed = [(event["prompt"], time.time())] if event["hook_event_name"] == "UserPromptSubmit" else []
+    tail = tail_of(record)
+    typed = [(event["prompt"], time.time())] if event["hook_event_name"] == "UserPromptSubmit" and (app == "Claude Code" or surely_typed(tail, event.get("turn_id", ""))) else []
     with memory() as kept:
         says = []
-        if app == "Claude Code" and os.path.exists(record):
+        if os.path.exists(record):
             meanwhile, kept["read"][chat] = typed_meanwhile(record, kept["read"].get(chat, os.path.getsize(record)))
             typed = meanwhile + typed
         for text, when in typed:
             text = REMINDER.sub("", text).strip()
             if not text or MACHINE.match(text):
                 continue
-            tail, project = tail_of(record), project_of(event["cwd"])
+            project = project_of(event["cwd"])
             asked = said_before(tail, when)
             last = next((o for o in reversed(kept["orders"]) if o["chat"] == chat), None)
-            if last and (last["text"], last["asked"]) == (text, asked) and when - last["when"] < 60:   # the app can report one message twice
+            if last and last["text"] == text and asked in (last["asked"], "") and when - last["when"] < 60:   # reported twice, or now in the record too
                 continue
             news = [o for o in kept["orders"] if o["project"] == project and o["chat"] != chat
                     and o["id"] > kept["told"].get(chat, 0) and o["when"] > time.time() - RECENT][-SHOWN:]
