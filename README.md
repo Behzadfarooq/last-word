@@ -25,6 +25,22 @@ The script compares no words and calls no model. "No, nothing separate" has almo
 
 A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 tokens. I gave ten of those moments to Claude and to Codex. Both found the one known mix-up. Codex was silent on the other nine, Claude on eight of them.
 
+## The page
+
+Say "open my page" to any agent. You get one page with everything you asked your agents in the last day, three days or week, in Claude Code and Codex together:
+
+| | |
+|---|---|
+| Waiting for you | the question an agent is stuck on, and a button that opens its chat |
+| Not finished | nobody said it is done, and what is missing |
+| Overtaken | you said something else later; one click tells the agent that only knows the old order |
+| Working on it | an agent has it now |
+| Done | its agent says so |
+
+Waiting, working and answered come straight from the records both apps keep. Whether an answer means *done* takes a reader: press **Check** and your own Claude Code reads the answers you have not checked yet, without any tools and without leaving a chat behind. For one very full day (300 orders in 16 chats) that took about a minute and roughly 150,000 tokens; later checks read only what is new, with the rest of that project's orders in short.
+
+It works on what the apps already recorded, so you see your past days at once, with or without the hook.
+
 ## Install
 
 ```bash
@@ -42,9 +58,10 @@ Just work. To look back over a project's day, type `/last-word` (Claude Code) or
 ```bash
 python3 -I last_word.py list                # your orders of the last day, in the chats of the project you are in
 python3 -I last_word.py tell <a> <b>        # give the chat of the older of two orders the newer one
+python3 -I page.py                          # the address of your page
 ```
 
-Tests: `python3 -m unittest test_last_word` in this folder.
+Tests: `python3 -m unittest` in this folder.
 
 ## Known limits
 
@@ -55,7 +72,11 @@ Tests: `python3 -m unittest test_last_word` in this folder.
 - The agent judges, so it can miss a clash or ask about something that is none. It never stops a chat without your yes.
 - Something another program types into a chat for you can count as your order. An agent that writes into a Codex chat should open with `From the Claude Code session "…", not from <you>:`; that is not taken for yours.
 
+- On the page, "done" means that an agent said so, not that anyone tried it. The check reads shortened answers and can be wrong; "It's done" on a row overrules it.
+- The page cannot see that a Codex chat waits for a permission, and an agent that writes nothing for 15 minutes counts as stopped unless Claude Code says it is busy.
+
 ## What leaves your machine
 
-- **The script sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
+- **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. "Check" sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
+- **The hook sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
 - **What the agent is shown goes to its model provider,** like everything in a chat. So words you typed in a Codex chat can reach Anthropic through a Claude chat of the same project, and the other way round. Leave it off if you keep the two apart on purpose.

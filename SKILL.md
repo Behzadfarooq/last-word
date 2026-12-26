@@ -1,6 +1,6 @@
 ---
 name: last-word
-description: Keeps the user's newest word the one that counts when they work in several Claude Code and Codex chats at once. Use when a note marked [last-word] arrives, when they type /last-word or $last-word, ask which chats they gave opposite orders, want a changed decision passed on to another chat, or want last-word switched on or off.
+description: Keeps the user's newest word the one that counts when they work in several Claude Code and Codex chats at once. Use when a note marked [last-word] arrives, when they type /last-word or $last-word, ask which chats they gave opposite orders, want a changed decision passed on to another chat, want to see everything they asked their agents or what became of it, or want last-word switched on or off.
 ---
 
 # last-word
@@ -16,6 +16,8 @@ The user gives orders in many chats. When they change their mind in one, the oth
 3. Show each pair in two lines: chat, time and their words, oldest first. If there is none, say that in one line.
 4. For each one they say yes to: `python3 -I <this skill's folder>/last_word.py tell <one number> <the other>`. The chat of the older order then gets the newer one word for word at its next step, with anything they said after it.
 
+**When they want to see everything they asked** ("open my page", "what did I ask my agents?", "what is still open?"): run `python3 -I <this skill's folder>/page.py`. It prints the address of a page on this computer that shows every order of theirs in every chat and what became of it. Open it in the app's own browser pane if you have one, else give them the address; it opens only on this computer and stops ten minutes after they last looked. Leave its buttons to them: "Check" uses their Claude plan, "Tell that agent" gives an order in their name.
+
 **Switching it on or off** changes the settings of both apps, so do it only when they ask: `python3 -I <this skill's folder>/last_word.py on` or `off`, and show what it prints. Codex runs a new hook only after they have reviewed it there.
 
-Their words stay on this computer, in `~/.last-word`, for a day.
+Their words stay on this computer, in `~/.last-word`, for a day; what the page's check found stays there for eight.

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What you asked your agents</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #EDF1F6; --sheet: #FFFFFF; --ink: #17212F; --soft: #56657A; --rule: #D3DBE6; --hover: #F5F8FB;
+  --waiting: #E39A1B; --look: #B3194F; --working: #2B5FE3; --done: #1C9C78; --quiet: #8A97A9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #10151C; --sheet: #171C24; --ink: #E7ECF3; --soft: #9AA7B9; --rule: #2A3341; --hover: #1D242E;
+    --waiting: #D99A2B; --look: #E8557F; --working: #5B8CFF; --done: #3DB794; --quiet: #6F7D91;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 "Avenir Next", Avenir, system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 36px 28px 96px; }
+h1 { font-size: 31px; line-height: 1.2; font-weight: 600; letter-spacing: -.012em; margin: 0; max-width: 24em; text-wrap: balance; }
+h2 { font-size: 19px; font-weight: 600; margin: 44px 0 2px; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:focus-visible { outline: 2px solid var(--working); outline-offset: 2px; border-radius: 4px; }
+.soft { color: var(--soft); }
+small { font-size: .86em; }
+.intro { margin-top: 6px; }
+.act { display: inline-block; border: 1px solid var(--rule); border-radius: 7px; padding: 5px 12px; background: var(--sheet); color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.act:hover { border-color: var(--soft); }
+.act[disabled] { cursor: default; color: var(--soft); border-color: var(--rule); }
+.strong { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+
+/* What each state looks like, here and on the chart: a shape of its own, so that the colour is never alone. */
+.mark { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--quiet); }
+.mark.waiting { background: var(--waiting); border-radius: 1px; transform: rotate(45deg); }
+.mark.unfinished { background: var(--sheet); border: 2.5px solid var(--look); }
+.mark.overtaken { background: linear-gradient(var(--ink), var(--ink)) center / 100% 2.5px no-repeat; border-radius: 0; transform: rotate(-45deg); }
+.mark.working { background: var(--working); border-radius: 2px; }
+.mark.unchecked { background: var(--sheet); border: 1.5px solid var(--quiet); }
+.mark.done { background: var(--done); }
+.mark.answered { background: var(--quiet); width: 6px; height: 6px; margin: 2px; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 14px; align-items: center; }
+.tools input { flex: 1 1 180px; min-width: 0; }
+.tools input, .tools select { border: 1px solid var(--rule); border-radius: 7px; background: var(--sheet); padding: 6px 11px; font-size: 14px; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 -9px 10px; }
+.count { display: flex; align-items: center; gap: 8px; padding: 4px 9px; border-radius: 7px; font-size: 14px; }
+.count:hover { background: var(--sheet); }
+.count[aria-pressed=true] { background: var(--ink); color: var(--sheet); }
+.count b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.day { background: var(--sheet); border-radius: 10px; padding: 12px 20px 14px; --names: 230px; position: relative; }
+.hours, .lane { display: grid; grid-template-columns: var(--names) 1fr; }
+.hours { height: 22px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.scale { position: relative; }
+.scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.lane { width: 100%; height: 27px; align-items: center; border-top: 1px solid var(--rule); }
+.lane:hover { background: var(--hover); }
+.who, .where { display: flex; gap: 5px; align-items: baseline; min-width: 0; white-space: nowrap; }
+.who span, .where span { overflow: hidden; text-overflow: ellipsis; }
+.who { font-size: 13.5px; padding-right: 14px; }
+.who[aria-pressed=true] { font-weight: 600; }
+.track { position: relative; height: 100%; }
+.tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); opacity: .6; }
+.span { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--quiet); opacity: .32; }
+.span.working { background: var(--working); opacity: .8; }
+.span.waiting { background: var(--waiting); opacity: .8; }
+.track .mark { position: absolute; top: 50%; margin: -5px 0 0 -5px; box-shadow: 0 0 0 1.5px var(--sheet); }
+.track .mark.answered { margin: -3px 0 0 -3px; }
+.track .mark.overtaken { box-shadow: none; }
+.track .mark.waiting, .track .mark.unfinished, .track .mark.working, .track .mark.overtaken { z-index: 1; }
+.track .mark.near { outline: 2px solid var(--ink); outline-offset: 2px; z-index: 2; }
+.tip { position: absolute; z-index: 5; width: 300px; padding: 10px 13px; border-radius: 8px; background: var(--ink); color: var(--sheet); font-size: 13px; line-height: 1.4; pointer-events: none; }
+.tip b { display: block; font-weight: 600; }
+
+.list { background: var(--sheet); border-radius: 10px; margin-top: 12px; overflow: hidden; }
+.ask { display: grid; grid-template-columns: 1fr auto; gap: 6px 24px; align-items: start; padding: 18px 20px; border-left: 5px solid var(--waiting); }
+.ask + .ask { border-top: 1px solid var(--rule); }
+.ask q { font-size: 18px; line-height: 1.4; font-weight: 500; quotes: none; max-width: 38em; overflow-wrap: anywhere; }
+.order + .order, .chat + .chat { border-top: 1px solid var(--rule); }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: var(--hover); }
+summary:focus-visible { outline-offset: -3px; }
+.order summary { display: grid; grid-template-columns: 10px 5.6em 1fr minmax(0, 11em); gap: 2px 14px; padding: 12px 20px; align-items: baseline; }
+.order time { font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.order .text { font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.order[open] summary .text { -webkit-line-clamp: unset; white-space: pre-wrap; }
+.where { font-size: 13px; color: var(--soft); }
+.order .why { grid-column: 3; color: var(--soft); }
+.order.unfinished .why { color: var(--ink); }
+.order.overtaken .text { color: var(--soft); }
+.order.overtaken .why { color: var(--ink); }
+.more { padding: 2px 20px 18px calc(20px + 10px + 14px + 5.6em * 1 + 14px); display: grid; gap: 12px; max-width: 60em; }
+.more dl { margin: 0; display: grid; gap: 10px; }
+.more dt { font-size: 13px; color: var(--soft); }
+.more dd { margin: 0; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chat > summary { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 13px 20px; align-items: center; }
+.chat > summary b { font-weight: 600; }
+.chat > summary .some { margin-left: auto; display: flex; gap: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.chat .some span { display: flex; gap: 6px; align-items: center; }
+.chat > .inside { border-top: 1px solid var(--rule); background: color-mix(in srgb, var(--ground) 45%, var(--sheet)); }
+.note { margin-top: 14px; padding: 12px 18px; border-radius: 10px; background: var(--sheet); border-left: 5px solid var(--look); }
+.stale { opacity: .45; }
+@media (max-width: 760px) {
+  main { padding: 24px 14px 64px; }
+  h1 { font-size: 25px; }
+  .day { --names: 118px; padding: 10px 12px; }
+  .order summary { grid-template-columns: 10px 1fr auto; padding: 12px 14px; }
+  .order .text, .order .why { grid-column: 2 / -1; }
+  .order .where { grid-row: 1; grid-column: 3; max-width: 46vw; }
+  .more { padding-left: 38px; padding-right: 14px; }
+  .ask { grid-template-columns: 1fr; padding: 16px 14px; }
+}
+</style>
+<main>
+  <header>
+    <h1 id="headline">Reading your chats…</h1>
+    <p class="intro soft" id="intro"></p>
+  </header>
+  <div id="notes" role="status"></div>
+  <div class="tools">
+    <select id="hours" aria-label="How far back">
+      <option value="24">Last 24 hours</option><option value="72">Last 3 days</option><option value="168">Last 7 days</option>
+    </select>
+    <input id="search" type="search" placeholder="Search what you asked" aria-label="Search what you asked">
+    <button class="act strong" id="check" hidden></button>
+  </div>
+  <div class="counts" id="counts"></div>
+  <section class="day" id="day" aria-label="Your orders over time, a line for each chat" hidden></section>
+  <div id="lists"></div>
+</main>
+<script>
+"use strict";
+const token = new URLSearchParams(location.search).get("k");
+const $ = id => document.getElementById(id);
+const KINDS = {   // in the order they matter
+  waiting: "Waiting for you", unfinished: "Not finished", overtaken: "Overtaken", working: "Working on it",
+  unchecked: "Not checked yet", done: "Done", answered: "Just answered",
+};
+const NAMES = { forgotten: "Forgotten", stopped: "No answer" };   // the ones that are not finished for a reason of their own
+let data = null, last = "", kind = "", lane = "", shown = 200;
+const opened = new Set();
+
+/** An element with its content. Text goes in as text only: what is shown here was written by anyone. */
+function el(tag, props, ...inside) {
+  const e = document.createElement(tag);
+  for (const [name, value] of Object.entries(props || {})) {
+    if (name.startsWith("on")) e.addEventListener(name.slice(2), value);
+    else if (value === true) e.setAttribute(name, "");
+    else if (value || value === 0) e.setAttribute(name, value);
+  }
+  e.append(...inside.flat().filter(x => x || x === 0));
+  return e;
+}
+const mark = (kind, name) => el("span", { class: "mark " + kind, ...(name ? { role: "img", "aria-label": name, title: name } : { "aria-hidden": "true" }) });
+const count = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+const clock = t => new Date(t * 1000).toLocaleString([], { hour: "numeric", minute: "2-digit", ...(data.hours > 24 && { weekday: "short" }) });
+function ago(t) {
+  const minutes = Math.max(0, Math.round((data.now - t) / 60));
+  return !minutes ? "less than a minute" : minutes < 60 ? count(minutes, "minute") : minutes < 2880 ? count(Math.round(minutes / 60), "hour") : count(Math.round(minutes / 1440), "day");
+}
+/** A chat's name; Claude and Codex often have one each for the same work. */
+const named = chat => [el("span", {}, chat.name), chat.app === "Codex" && el("small", { class: "soft" }, "Codex")];
+function kindOf(o) {
+  if (["open", "forgotten", "stopped"].includes(o.state)) return "unfinished";
+  return o.state === "answered" && !("why" in o) ? "unchecked" : o.state;
+}
+const send = (path, o = {}) => fetch(path + "?" + new URLSearchParams({ k: token, hours: $("hours").value, id: o.id || "", was: o.was || "" }), { method: "POST" }).then(load);
+
+function openChat(chat, strong) {
+  return chat.link && el("button", { class: "act" + (strong ? " strong" : ""), onclick: () => send("/open", chat.orders.at(-1)) }, "Open chat");
+}
+
+function row(o) {
+  const newer = o.by && data.byId.get(o.by), short = o.text.length < 80 && o.answers;
+  const why = newer && !o.why ? "You said later: “" + newer.text.slice(0, 160) + (newer.text.length > 160 ? "…" : "") + "”" : o.why;
+  const line = el("details", { class: "order " + o.kind, "data-id": o.id, open: opened.has(o.id), ontoggle: e => e.target.open ? opened.add(o.id) : opened.delete(o.id) },
+    el("summary", {}, mark(o.kind, NAMES[o.state] || KINDS[o.kind]), el("time", { title: new Date(o.when * 1000).toLocaleString() }, clock(o.when)),
+      el("span", { class: "text" }, o.text), el("span", { class: "where", title: o.chat.name }, named(o.chat)),
+      why && el("span", { class: "why" }, NAMES[o.state] ? NAMES[o.state] + ": " + why : why)),
+    el("div", { class: "more" },
+      el("dl", {},
+        short && el("div", {}, el("dt", {}, "You were answering"), el("dd", {}, o.answers)),
+        newer && el("div", {}, el("dt", {}, "Overtaken by what you said at " + clock(newer.when) + " in " + newer.chat.name), el("dd", {}, newer.text)),
+        el("div", {}, el("dt", {}, o.chat.app + " answered"), el("dd", {}, o.reply || "Nothing yet."))),
+      el("div", { class: "acts" }, openChat(o.chat),
+        o.kind === "unfinished" && el("button", { class: "act", onclick: () => send("/done", o) }, "It’s done"),
+        ...tell(o, newer))));
+  return line;
+}
+
+/** Passing the newer order on to the agent that only knows the older one. */
+function tell(o, newer) {
+  if (!newer || newer.chat === o.chat) return [];
+  if (o.note) return [el("span", { class: "soft" }, { heard: "That agent has been told.", left: "Left for that agent. It hears it at its next step, or with your next message there.", past: "Left for that agent more than a day ago. It may not have heard it." }[o.note])];
+  return data.now - newer.when < 86400 ? [el("button", { class: "act strong", onclick: () => send("/tell", o) }, "Tell that agent")] : [];
+}
+
+function section(title, about, rows) {
+  return rows.length ? [el("h2", {}, title), about && el("p", { class: "soft" }, about), el("div", { class: "list" }, rows)] : [];
+}
+
+function chatGroup(chat) {
+  const key = "chat-" + chat.id, inside = el("div", { class: "inside" });
+  const fill = () => inside.childElementCount || inside.append(...chat.orders.slice().reverse().map(row));
+  const group = el("details", { class: "chat", open: opened.has(key), ontoggle: e => {
+    if (e.target !== group) return;
+    if (group.open) { opened.add(key); fill(); } else opened.delete(key);
+  } },
+    el("summary", {}, el("b", {}, chat.name), el("span", { class: "soft" }, chat.project + ", " + chat.app),
+      el("span", { class: "some" }, Object.keys(KINDS).map(k => [k, chat.orders.filter(o => o.kind === k).length]).filter(([, n]) => n)
+        .map(([k, n]) => el("span", { title: KINDS[k] }, mark(k), n)))), inside);
+  if (opened.has(key)) fill();
+  return group;
+}
+
+function lists(orders) {
+  const of = k => orders.filter(o => o.kind === k).reverse();
+  if (kind || lane || $("search").value.trim()) {
+    const found = orders.slice().reverse();
+    return [...section(count(found.length, "order"), "", found.slice(0, shown).map(row)),
+      found.length > shown && el("p", { class: "intro" }, el("button", { class: "act", onclick: () => { shown += 200; draw(); } }, "Show more")),
+      !found.length && el("p", { class: "soft", style: "margin-top:32px" }, "Nothing you asked matches this. Clear the search or pick another count above.")];
+  }
+  const waiting = data.chats.filter(c => c.question).sort((a, b) => b.orders.at(-1).when - a.orders.at(-1).when);
+  return [
+    ...section("Waiting for you", "", waiting.map(c => el("div", { class: "ask", "data-id": c.id },
+      el("q", {}, c.question), el("div", { class: "acts" }, openChat(c, true), c.dismiss && el("button", { class: "act", onclick: () => send("/done", c.orders.at(-1)) }, "Dismiss")),
+      el("p", { class: "soft" }, c.name + " has been waiting for " + ago(c.orders.at(-1).ended || c.orders.at(-1).when))))),
+    ...section("Not finished", "No agent has said that these are done.", of("unfinished").map(row)),
+    ...section("Overtaken", "You said something else later. If that was in another chat, its agent may not know.", of("overtaken").map(row)),
+    ...section("Working on it", "", of("working").map(row)),
+    ...section("Everything, by chat", "", data.chats.map(chatGroup)),
+  ];
+}
+
+function chart() {
+  const day = $("day"), from = data.now - data.hours * 3600, at = t => Math.min(100, Math.max(0, (t - from) / (data.hours * 36))) + "%";
+  const step = { 24: 3, 72: 12, 168: 24 }[data.hours] * (day.clientWidth < 640 ? 2 : 1), ticks = [];
+  const first = new Date(from * 1000); first.setHours(0, 0, 0, 0);
+  for (let t = first; t / 1000 < data.now; t = new Date(t.getFullYear(), t.getMonth(), t.getDate(), t.getHours() + step)) if (t / 1000 > from) ticks.push(t);
+  const name = t => t.getHours() || data.hours === 24 ? t.toLocaleTimeString([], { hour: "numeric" }) : t.toLocaleDateString([], { weekday: "short", day: "numeric" });
+  const tip = el("div", { class: "tip", hidden: true });
+  const lanes = data.chats.map(chat => {
+    const marks = new Map();
+    const track = el("div", { class: "track" }, ticks.map(t => el("i", { class: "tick", style: "left:" + at(t / 1000) })),
+      chat.orders.filter(o => o.ended || o.kind === "working" || o.kind === "waiting").map(o => {
+        const end = o.kind === "working" || o.kind === "waiting" ? data.now : o.ended;
+        return el("i", { class: "span " + o.kind, style: `left:${at(o.when)};width:calc(${at(end)} - ${at(o.when)})` });
+      }),
+      chat.orders.map(o => { const m = mark(o.kind); m.style.left = at(o.when); marks.set(o, m); return m; }));
+    const nearest = e => {
+      const box = track.getBoundingClientRect(), x = e.clientX - box.left;
+      const far = o => Math.abs((o.when - from) / (data.hours * 3600) * box.width - x);
+      const best = chat.orders.reduce((a, b) => far(b) <= far(a) ? b : a);
+      return far(best) < 16 ? best : null;
+    };
+    let near = null;
+    const leave = () => { if (near) marks.get(near).classList.remove("near"); near = null; tip.hidden = true; track.style.cursor = ""; };
+    track.addEventListener("pointermove", e => {
+      const o = nearest(e);
+      if (o === near) return;
+      leave();
+      if (!(near = o)) return;
+      marks.get(o).classList.add("near");
+      track.style.cursor = "pointer";
+      tip.replaceChildren(el("b", {}, o.text.length > 150 ? o.text.slice(0, 150) + "…" : o.text), clock(o.when) + ", " + (NAMES[o.state] || KINDS[o.kind]).toLowerCase() + (o.why ? ": " + o.why : ""));
+      tip.hidden = false;
+      const box = day.getBoundingClientRect(), dot = marks.get(o).getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(box.width - 308, dot.left - box.left - 150)) + "px";
+      tip.style.top = dot.bottom - box.top + 10 + "px";
+    });
+    track.addEventListener("pointerleave", leave);
+    track.addEventListener("click", e => { const o = nearest(e); if (o) goTo(o); });
+    return el("div", { class: "lane" }, el("button", { class: "who", title: chat.name + ", " + chat.app + ", " + chat.project, "aria-pressed": String(lane === chat.id),
+      onclick: () => { lane = lane === chat.id ? "" : chat.id; draw(); } }, named(chat)), track);
+  });
+  day.replaceChildren(el("div", { class: "hours" }, el("span", {}, lane ? el("button", { onclick: () => { lane = ""; draw(); } }, "Show all chats") : ""),
+    el("div", { class: "scale" }, ticks.map(t => el("span", { style: "left:" + at(t / 1000) }, name(t))))), ...lanes, tip);
+  day.hidden = !data.chats.length;
+}
+
+function goTo(o) {
+  kind = ""; lane = o.chat.id; $("search").value = ""; shown = Infinity; opened.add(o.id);
+  draw();
+  const there = document.querySelector(`.order[data-id="${o.id}"]`);
+  there.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  there.querySelector("summary").focus({ preventScroll: true });
+}
+
+function draw() {
+  const all = data.chats.flatMap(c => c.orders).sort((a, b) => a.when - b.when), words = $("search").value.trim().toLowerCase();
+  const inLane = all.filter(o => (!lane || o.chat.id === lane) && (!words || [o.text, o.reply, o.chat.name, o.chat.project].join(" ").toLowerCase().includes(words)));
+  const waiting = data.chats.filter(c => c.question).length, n = k => all.filter(o => o.kind === k).length;
+  const says = [waiting && count(waiting, "chat is", "chats are") + " waiting for you.", n("unfinished") && count(n("unfinished"), "order isn’t", "orders aren’t") + " finished."].filter(Boolean);
+  $("headline").textContent = !all.length ? "You haven’t asked your agents anything in this time." : says.join(" ") || (n("unchecked") ? "Nothing is waiting for you." : "Nothing is waiting for you, and nothing was left behind.");
+  $("intro").textContent = all.length ? `You gave ${count(all.length, "order")} to ${count(data.chats.length, "chat")} in the last ${data.hours === 24 ? "24 hours" : data.hours / 24 + " days"}.` : "Pick a longer time below.";
+  document.title = (waiting ? `(${waiting}) ` : "") + "What you asked your agents";
+  const again = all.some(o => o.kind === "unfinished" || o.kind === "overtaken" && !o.note), fresh = n("unchecked") + all.filter(o => o.state === "stopped" && !("why" in o)).length;
+  $("check").classList.toggle("strong", !!fresh && !data.checking);
+  Object.assign($("check"), { hidden: !data.checking && !fresh && !again, disabled: !!data.checking, title: "Your own Claude Code reads what the agents answered. It uses a little of your plan.",
+    textContent: data.checking || (fresh ? `Check ${count(fresh, "answer")}` : "Check again") });
+  $("notes").replaceChildren(...[data.trouble && el("p", { class: "note" }, data.trouble)].filter(Boolean));
+  $("counts").replaceChildren(...Object.entries(KINDS).map(([k, name]) => [k, name, inLane.filter(o => o.kind === k).length]).filter(([k, , n]) => n || k === kind)
+    .map(([k, name, n]) => el("button", { class: "count", "aria-pressed": String(kind === k), onclick: () => { kind = kind === k ? "" : k; shown = 200; draw(); } }, mark(k), el("b", {}, n), name)));
+  const same = e => [e.closest("[data-id]")?.dataset.id, e.tagName, e.textContent].join(), held = document.activeElement?.matches("main button, main summary") && same(document.activeElement);
+  chart();
+  const top = scrollY;
+  $("lists").replaceChildren(...lists(inLane.filter(o => !kind || o.kind === kind)).filter(Boolean));
+  if (held) [...document.querySelectorAll("main button, main summary")].find(e => same(e) === held)?.focus({ preventScroll: true });
+  scrollTo(0, top);
+}
+
+async function load() {
+  let text;
+  try {
+    const answer = await fetch("/data?k=" + encodeURIComponent(token) + "&hours=" + $("hours").value);
+    if (!answer.ok) throw Error(answer.status);
+    text = await answer.text();
+  } catch {
+    $("lists").className = $("day").className = "stale";
+    $("day").classList.add("day");
+    $("notes").replaceChildren(el("p", { class: "note" }, "This page has stopped. It does that ten minutes after you last looked at it. Ask any chat to open it again."));
+    return;
+  }
+  const now = JSON.parse(text);
+  if (now.hours !== +$("hours").value) return;   // the answer to an earlier choice
+  if (getSelection().toString()) return;   // nothing moves while something is being copied
+  const same = JSON.stringify({ ...now, now: Math.floor(now.now / 60) });   // the chart moves once a minute
+  if (same === last) return;
+  last = same;
+  for (const chat of now.chats) for (const o of chat.orders) { o.chat = chat; o.kind = kindOf(o); }
+  now.byId = new Map(now.chats.flatMap(c => c.orders).map(o => [o.id, o]));
+  now.chats.sort((a, b) => b.orders.at(-1).when - a.orders.at(-1).when);
+  data = now;
+  $("lists").className = ""; $("day").className = "day";
+  draw();
+}
+
+$("hours").addEventListener("change", () => { lane = ""; $("lists").className = "stale"; load(); });
+$("search").addEventListener("input", () => { shown = 200; if (data) draw(); });
+$("check").addEventListener("click", () => send("/check"));
+addEventListener("resize", () => data && chart());
+load();
+setInterval(load, 4000);
+</script>
+</html>
