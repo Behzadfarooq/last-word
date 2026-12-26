@@ -4,14 +4,16 @@ import http.client, json, os, sqlite3, subprocess, sys, tempfile, time, unittest
 from test_last_word import SCRIPT, at
 
 PAGE = os.path.join(os.path.dirname(SCRIPT), "page.py")
+SERVE = "import sys; sys.path.insert(0, %r); import page; page.SOON, page.LOOKING, page.PAUSE = 0.5, 0.3, 0.05; page.serve('the key')" % os.path.dirname(SCRIPT)   # without the pauses, and looked at only while a test asks
 CLAUDE = """#!%s
 import json, os, sys, time
 folder = os.path.dirname(os.path.abspath(__file__))
-json.dump({"args": sys.argv[1:], "read": sys.stdin.read()}, open(folder + "/asked/%%d" %% os.getpid(), "w"))
+read = sys.stdin.read()
+json.dump({"args": sys.argv[1:], "read": read}, open(folder + "/asked/%%d" %% os.getpid(), "w"))
 while os.path.exists(folder + "/waits"):
     time.sleep(0.02)
 sys.stdout.write(open(folder + "/says").read())
-sys.exit(os.path.exists(folder + "/fails"))
+sys.exit(os.path.exists(folder + "/fails") and open(folder + "/fails").read() in read)
 """ % sys.executable
 
 
@@ -63,7 +65,7 @@ class Page(unittest.TestCase):
     def ask(self, path, method="GET", host=None, key=None, **query):
         """What the running page answers; it is started with the first question."""
         if not hasattr(self, "address"):
-            run = subprocess.Popen([sys.executable, "-I", PAGE, "serve"], env=self.env, stderr=subprocess.PIPE, text=True)
+            run = subprocess.Popen([sys.executable, "-Bc", SERVE], env=self.env, stderr=subprocess.PIPE, text=True)
             self.addCleanup(run.stderr.close)
             self.addCleanup(run.wait)
             self.addCleanup(run.kill)
@@ -74,7 +76,7 @@ class Page(unittest.TestCase):
             with open(os.path.join(self.home, ".last-word/page.json")) as f:
                 self.address = urllib.parse.urlsplit(json.load(f)["address"])
         c = http.client.HTTPConnection("127.0.0.1", self.address.port, timeout=10)
-        c.request(method, path + "?" + urllib.parse.urlencode({"k": self.address.query[2:] if key is None else key, **query}), headers={"Host": host or self.address.netloc})
+        c.request(method, path + "?" + urllib.parse.urlencode({"k": "the key" if key is None else key, **query}), headers={"Host": host or self.address.netloc})
         answer = c.getresponse()
         body = answer.read().decode()
         c.close()
@@ -93,23 +95,26 @@ class Page(unittest.TestCase):
         return {o["text"]: o["state"] for c in self.chats() for o in c["orders"]}
 
     def finished(self):
-        """The page's data once no check runs any more."""
-        for _ in range(100):
+        """The page's data once Claude has answered."""
+        while True:
             time.sleep(0.05)
             data = json.loads(self.ask("/data")[1])
             if not data["checking"]:
-                break
-        return data
+                return data
 
-    def check(self, says, fails=False):
-        """Presses "Check" with a Claude that answers this; what it was asked for each project, and the page's data afterwards."""
+    def check(self, says, fails=None):
+        """Looks at the page, with a Claude that answers this; what it was asked for each project, and the page's data afterwards."""
         folder = os.path.join(self.home, "bin/asked")
         for name in os.listdir(folder):
             os.remove(os.path.join(folder, name))
         self.write("bin/says", says)
-        if fails:
-            self.write("bin/fails", "")
-        self.assertEqual(self.ask("/check", "POST")[0].status, 200)
+        if fails is not None:   # for the project that says this
+            self.write("bin/fails", fails)
+        for _ in range(35):
+            data = json.loads(self.ask("/data", visible=1)[1])
+            if data["checking"] or data["trouble"] or os.listdir(folder):
+                break
+            time.sleep(0.05)
         data = self.finished()
         asked = []
         for name in os.listdir(folder):
@@ -155,8 +160,8 @@ class Page(unittest.TestCase):
         self.codex_chat("01a2ac98-b142-7591-b7e3-27de2dc7255d", codex(-100, "UserMessage", "a program asked this"), source="exec")
         self.codex_chat("01a2ac98-b142-7591-b7e3-27de2dc7255e", codex(-100, "UserMessage", "a helper got this"), source={"subagent": {}})
         db = sqlite3.connect(os.path.join(self.home, ".codex/state_5.sqlite"))
-        db.execute("CREATE TABLE threads (id, name, title, cwd)")
-        db.execute("INSERT INTO threads VALUES (?, 'Shop front', 'one', ?)", (id, os.path.join(self.home, "shop")))
+        db.execute("CREATE TABLE threads (id, name, title, cwd, archived)")
+        db.execute("INSERT INTO threads VALUES (?, 'Shop front', 'one', ?, 0)", (id, os.path.join(self.home, "shop")))
         db.commit()
         db.close()
         self.assertEqual(self.states(), {"one": "answered", "two": "answered", "three": "working"})
@@ -234,7 +239,7 @@ class Page(unittest.TestCase):
         self.record("a", human("last", -60))
         self.assertEqual(list(self.states()), ["first", "last"])
 
-    def test_check_has_claude_judge_what_is_new(self):
+    def test_claude_judges_what_is_new_and_only_that(self):
         self.record("a", human("build it", -500), claude(-490, "Built it."), human("paint it", -400), claude(-390, "Later."), human("sell it", -300), claude(-290, "Selling."), human("hello", -200), claude(-190, "Hi."))
         self.record("b", human("do not sell it", -100), claude(-90, "All right."), human("wait", -50))
         (asked,), data = self.check("1 | done | Build the shop |\n2 | open | Paint the shop | Painting was put off.\n3 | overtaken 5 | Sell the shop | You want to keep it.\n4 | answered | Say hello\n5 | overtaken 2 | Keep it | an older one cannot\n99 | done | No such order |\n6 | open | Wait | still being worked on\nThat is all.")
@@ -246,19 +251,74 @@ class Page(unittest.TestCase):
         self.assertTrue(asked["read"].endswith("for each of these numbers: 1, 2, 3, 4, 5, 6"))
         self.assertIn("--no-session-persistence", asked["args"])   # it leaves no chat behind
         self.assertEqual(asked["args"][asked["args"].index("--tools") + 1], "")   # what an order says can make it do nothing
-        (asked,), _ = self.check("")
-        self.assertTrue(asked["read"].endswith("for each of these numbers: 2, 3, 5"))   # what was left open or overtaken, and what it gave no line for
-        self.record("a", claude(-10, "I found a crack in it, so it is not built after all.", tool("mcp__ccd_turn__wrap_up", recap="It has a crack.")))
-        self.assertEqual(self.states()["build it"], "done")
-        self.assertEqual(self.states()["hello"], "answered")
-        self.assertTrue(self.check("")[0][0]["read"].endswith("numbers: 2, 3, 4, 5"))   # and what got another answer since
+        self.assertEqual(self.check("")[0], [])   # nothing happened since
+        self.record("a", claude(2, "I painted it after all.", tool("mcp__ccd_turn__wrap_up", recap="It is painted.")))
+        (asked,), data = self.check("1 | done | Other words for it |\n2 | overtaken 4 | Sell the shop | You want to keep it.")
+        self.assertIn("SO FAR: open | Paint the shop | Painting was put off.", asked["read"])
+        self.assertIn("It is painted.", asked["read"])
+        self.assertNotIn("build it", asked["read"])   # settled, and nothing new about it
+        self.assertEqual([(o["state"], o["title"]) for o in data["chats"][0]["orders"]][1], ("done", "Paint the shop"))
+
+    def test_what_was_done_can_come_open_again(self):
+        self.codex_chat("01a28bc4-3b05-7551-9ec3-844abe637fed", codex(-490, "UserMessage", "build it"), codex(-480, "AgentMessage", "Built.", phase="final_answer"), event(-470, type="task_complete"))
+        self.record("a", human("paint it", -300, cwd=os.path.join(self.home, "shop")), claude(-290, "Later."))
+        self.check("1 | done | Build the shop |\n2 | open | Paint the shop | Not yet.")
+        self.record("rollout-2026-12-26T00-00-00-01a28bc4-3b05-7551-9ec3-844abe637fed", codex(2, "UserMessage", "an agent asks", client_id="01a2ab61-81b7-7900-91fb-a272fd06b977"),
+                    codex(3, "AgentMessage", "I had to take the shop down again.", phase="final_answer"), event(3, type="task_complete"), folder=".codex/sessions/2026")
+        self.record("a", claude(3, "Still later."))
+        (asked,), _ = self.check("1 | open | Build the shop | It was taken down again.\n2 | open | Paint the shop | Not yet.")
+        self.assertTrue(asked["read"].endswith("numbers: 1, 2"))   # settled, but its agent said something new
+        self.assertIn("SO FAR: done | Build the shop | \nSINCE THEN: I had to take the shop down again.", asked["read"])
+        self.assertEqual(self.states()["build it"], "open")
+
+    def test_what_claude_left_out_is_not_lost(self):
+        self.record("a", human("build it", -500), claude(-490, "Later."))
+        self.check("1 | open | Build the shop | Not yet.")
+        self.record("b", human("how far is it?", 2), claude(3, "The shop is built."))
+        self.check("2 | answered | How far the shop is |")
+        self.record("c", human("hello", 4), claude(5, "Hello."))
+        self.assertIn("The shop is built.", self.check("")[0][0]["read"])
+
+    def test_one_project_that_fails_does_not_stop_the_others(self):
+        self.record("a", human("build it", -500, cwd="/one"), claude(-490, "Built it."))
+        self.record("b", human("paint it", -400, cwd="/two"), claude(-390, "Painted."))
+        _, data = self.check("1 | done | Carry it out |", fails="build it")
+        self.assertIn("could not read", data["trouble"])
+        self.assertEqual(self.states(), {"build it": "answered", "paint it": "done"})
+
+    def test_a_change_of_mind_shows_while_the_agent_still_works(self):
+        self.record("a", human("set up a server", -300), claude(-290, "Setting it up.", end="tool_use"))
+        self.record("b", human("no server", -200), claude(-190, "All right."))
+        self.check("1 | overtaken 2 | Set up a server | You want none.\n2 | done | No server |")
+        self.assertEqual(self.states(), {"set up a server": "overtaken", "no server": "done"})
+        self.record("a", claude(2, "Half way.", end="tool_use"))
+        self.assertEqual(self.states()["set up a server"], "overtaken")
+        self.record("a", claude(3, "The server is up."))
+        asked = self.check("1 | overtaken 2 | Set up a server | It is up, and you want none.")[0][0]["read"]   # it still knows what was said against it
+        self.assertIn("SO FAR: overtaken 2 | Set up a server | You want none.\nSINCE THEN: Half way. / The server is up.", asked)
+        self.assertEqual(self.states()["set up a server"], "overtaken")
+
+    def test_an_archived_chat_waits_for_nothing(self):
+        self.record("a", human("fix the sign", -300, entrypoint="claude-desktop"), claude(-290, "Fixed. Shall I push it?"))
+        app = "Library/Application Support/Claude/claude-code-sessions/x/y"
+        os.makedirs(os.path.join(self.home, app))
+        chat = {"cliSessionId": "a", "sessionId": "local_1", "title": "Signs", "cwd": "/shop"}
+        self.write(app + "/local_1.json", json.dumps(chat))
+        self.assertEqual((self.chats()[0]["question"], self.chats()[0]["archived"]), ("Shall I push it?", False))
+        self.write(app + "/local_1.json", json.dumps(dict(chat, isArchived=True)))
+        self.assertEqual((self.chats()[0]["question"], self.chats()[0]["archived"]), ("", True))
+        self.record("b", human("paint it", -200), claude(-190, "Later."))
+        self.assertTrue(self.check("2 | open | Paint the shop | Not yet.")[0][0]["read"].endswith("numbers: 2"))
+        self.record("a", claude(2, "By the way."))
+        self.assertEqual(self.check("")[0], [])   # and Claude reads nothing for it
+        os.remove(os.path.join(self.home, app, "local_1.json"))   # deleted in the app
+        self.assertTrue(self.chats()[0]["archived"])
 
     def test_your_word_counts_more_than_a_check_that_was_running(self):
         self.record("a", human("build it", -500), claude(-490, "Built it."))
         self.write("bin/waits", "")
         self.write("bin/says", "1 | forgotten | Build it | It was left.")
-        self.ask("/check", "POST")
-        while not os.listdir(os.path.join(self.home, "bin/asked")):
+        while self.ask("/data", visible=1) and not os.listdir(os.path.join(self.home, "bin/asked")):
             time.sleep(0.02)
         self.record("a", claude(-10, "Built and painted. Shall I sell it?"))
         self.assertEqual(self.press("/done", self.chats()[0]["orders"][0]), 200)
@@ -270,8 +330,10 @@ class Page(unittest.TestCase):
         self.record("a", human("build it", -500), claude(-490, "Building."))
         self.record("b", human("do not build it", -400), claude(-390, "All right."))
         self.check("1 | overtaken 2 | Build it | You cancelled it.\n2 | done | Leave it |")
-        self.record("c", human("build it after all", -300), claude(-290, "All right."))
-        self.assertTrue(self.check("")[0][0]["read"].endswith("numbers: 1, 3"))
+        self.record("c", human("build it after all", 2), claude(3, "All right."))
+        (asked,), _ = self.check("")
+        self.assertTrue(asked["read"].endswith("numbers: 1, 3"))
+        self.assertIn("SO FAR: overtaken 2 | Build it | You cancelled it.", asked["read"])
 
     def test_two_projects_with_one_name_are_judged_apart(self):
         self.record("a", human("build it", -500, cwd="/one/shop"), claude(-490, "Built it."))
@@ -294,8 +356,8 @@ class Page(unittest.TestCase):
 
     def test_a_check_that_fails_says_why(self):
         self.record("a", human("build it", -500), claude(-490, "Built it."))
-        _, data = self.check("Not logged in", fails=True)
-        self.assertEqual((data["trouble"], data["checking"], data["chats"][0]["orders"][0]["state"]), ("Claude could not check: Not logged in", "", "answered"))
+        _, data = self.check("Not logged in", fails="")
+        self.assertEqual((data["trouble"], data["checking"], data["chats"][0]["orders"][0]["state"]), ("Claude could not read what is new: Not logged in", "", "answered"))
 
     def test_without_claude_code_it_says_what_it_needs(self):
         self.env["PATH"] = "/usr/bin:/bin"
@@ -311,6 +373,7 @@ class Page(unittest.TestCase):
         self.assertEqual((self.states(), self.chats()[0]["question"]), ({"fix the sign": "answered"}, ""))   # a question put aside is no work done
         self.assertEqual(self.check("1 | forgotten | Fix the sign | no")[0], [])   # nobody is asked about it any more
         self.record("a", human("so push it", -200), claude(-190, "Pushed."))
+        self.assertTrue(self.chats()[0]["orders"][0]["yours"])   # still put aside
         self.press("/done", self.chats()[0]["orders"][1])
         self.assertEqual(self.states()["so push it"], "done")
 
@@ -322,8 +385,9 @@ class Page(unittest.TestCase):
             before = first()
             self.assertEqual([self.press(button, before) for _ in range(2)], [200, 404])   # the second click was about what it was before
             self.assertEqual((first()["state"], first().get("later", 0) > time.time(), first()["title"]), ("done", False, "Paint the shop") if button == "/done" else ("open", True, "Paint the shop"))
-            self.check("")
-            self.assertNotIn("numbers: 1", str(self.check("")[0]))   # Claude is not asked about it meanwhile
+            self.record("c", human("hello " + button, 2), claude(3, "Hello."))
+            (asked,), _ = self.check("")
+            self.assertNotIn("paint it", asked["read"])   # Claude is not asked about it meanwhile
             self.assertEqual(self.press("/undo", first()), 200)
             self.assertEqual((first()["state"], first()["why"], "later" in first()), ("open", "Not painted yet.", False))
         self.assertEqual(self.press("/undo", first()), 404)
@@ -377,11 +441,11 @@ class Page(unittest.TestCase):
         self.record("a", human("build it", -300), claude(-290, "Built."))
         page, body = self.ask("/")
         self.assertEqual((page.status, "connect-src 'self'" in page.headers["Content-Security-Policy"], "build it" in body), (200, True, False))
-        for path, method in (("/", "GET"), ("/data", "GET"), ("/check", "POST"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST"), ("/later", "POST"), ("/undo", "POST")):
+        for path, method in (("/", "GET"), ("/data", "GET"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST"), ("/later", "POST"), ("/undo", "POST")):
             self.assertEqual(self.ask(path, method, key="")[0].status, 404)
             self.assertEqual(self.ask(path, method, key="ключ")[0].status, 404)
             self.assertEqual(self.ask(path, method, host="evil.example:%d" % self.address.port)[0].status, 404)
-        self.assertEqual(self.ask("/check")[0].status, 404)   # looking changes nothing
+        self.assertEqual(self.ask("/done")[0].status, 404)   # looking changes nothing
         self.assertEqual(os.stat(os.path.join(self.home, ".last-word/page.json")).st_mode & 0o777, 0o600)
 
     def test_starting_it_twice_gives_the_same_page(self):

@@ -34,8 +34,8 @@ button { cursor: pointer; }
 .tools > * { border: 1px solid var(--rule); border-radius: 7px; background: var(--sheet); padding: 6px 11px; font-size: 14px; min-width: 0; }
 #chat { max-width: 230px; }
 #search { flex: 1 1 160px; }
-.news { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; background: var(--sheet); border-radius: 10px; padding: 13px 18px; margin-bottom: 14px; }
-.news.bad { border-left: 5px solid var(--look); }
+#news { font-size: 14px; margin: 0 0 14px; }
+.news { background: var(--sheet); border-radius: 10px; padding: 12px 18px; border-left: 5px solid var(--look); }
 
 .panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 16px; align-items: start; }
 .group { background: var(--sheet); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
@@ -92,7 +92,7 @@ button.head:hover { background: var(--hover); }
     <select id="chat" aria-label="Which chat"></select>
     <input id="search" type="search" placeholder="Search" aria-label="Search what you asked">
   </div>
-  <div id="news" role="status"></div>
+  <p id="news" class="soft"></p>
   <div class="panes" id="panes">
     <div class="list" id="list"></div>
     <section class="detail" id="detail" aria-label="Details" hidden></section>
@@ -134,6 +134,7 @@ const asks = o => o.group === "waiting" && o === o.chat.orders.at(-1);   // the 
 const title = o => asks(o) ? o.chat.question : o.title || o.text;
 
 function groupOf(o) {
+  if (o.chat.archived) return "done";
   if (o.later > data.now) return "later";
   if (o.state === "overtaken") return o.newer && o.newer.chat !== o.chat && o.note !== "heard" && data.now - o.newer.when < 86400 ? "changed" : "done";
   if (["open", "forgotten", "stopped"].includes(o.state)) return "unfinished";
@@ -144,6 +145,7 @@ function groupOf(o) {
 function gist(o) {
   if (o.group === "waiting") return asks(o) ? o.title && "You had asked: " + o.title : "Waits for your answer to: " + o.chat.question;
   if (o.state === "stopped") return "The agent stopped without an answer.";
+  if (o.chat.archived) return "You archived this chat";
   if (o.group === "done") return STATES[o.state] + (o.why ? ": " + o.why : "");
   return o.why;
 }
@@ -190,7 +192,7 @@ function detail() {
   const active = ["waiting", "unfinished", "changed"].includes(o.group), fact = (name, text) => text && el("div", {}, el("dt", {}, name), el("dd", {}, text));
   box.replaceChildren(...[
     el("button", { class: "act back", onclick: () => $("panes").classList.remove("reading") }, "Back to the list"),
-    el("p", { class: "state" }, mark(o.group), STATES[o.state] || GROUPS[o.group]),
+    el("p", { class: "state" }, mark(o.group), o.chat.archived ? "You archived this chat" : STATES[o.state] || GROUPS[o.group]),
     el("h2", {}, title(o)),
     o.why && el("p", {}, o.why),
     el("div", { class: "acts" },
@@ -198,7 +200,7 @@ function detail() {
       o.chat.link && el("button", { class: "act" + (o.group === "changed" && o.current ? "" : " main"), onclick: () => send("/open", o) }, "Open the chat"),
       active && !o.note && [el("button", { class: "act", onclick: markDone }, o.group === "waiting" ? "Dismiss" : "Mark as done"),
         el("button", { class: "act", onclick: () => finish("/later", "Hidden for 12 hours.") }, "Hide for 12 hours")]),
-    o.group === "changed" && !o.current && !o.note && el("p", { class: "soft" }, "You have said more in this project since. Refresh first, then you can tell that agent."),
+    o.group === "changed" && !o.current && !o.note && el("p", { class: "soft" }, "You have said more in this project since. That is being read first."),
     o.note && el("p", { class: "soft" }, { heard: "That agent has been told.", left: "Left for that agent. It hears it at its next step, or with your next message there.", past: "Left for that agent more than a day ago. It may not have heard it." }[o.note]),
     el("dl", {},
       el("div", {}, el("dt", {}, "Chat"), el("dd", {}, named(o.chat) + ", in " + o.chat.project)),
@@ -222,15 +224,6 @@ function draw() {
   const chats = [["", "All chats"], ...data.chats.map(c => { const n = c.orders.filter(o => ["waiting", "unfinished", "changed"].includes(o.group)).length; return [c.id, named(c) + (n ? `, ${n} open` : "")]; })];
   $("chat").replaceChildren(...chats.map(([id, name]) => el("option", { value: id, selected: id === chat }, name)));
 
-  const fresh = every.filter(o => o.ask && !("why" in o) && o.group !== "working").length;
-  $("news").replaceChildren(...[
-    data.trouble && el("div", { class: "news bad" }, data.trouble),
-    (data.checking || every.some(o => o.ask)) && el("div", { class: "news" },
-      el("span", {}, data.checking || (fresh ? count(fresh, "new one isn’t", "new ones aren’t") + " sorted into done and not finished yet." : "Refresh to see what your agents have finished since."),
-        el("span", { class: "soft" }, data.checking ? "" : " Claude reads the answers, in about a minute, on your plan.")),
-      el("button", { class: "act" + (fresh && !data.checking ? " main" : ""), disabled: !!data.checking, onclick: () => send("/check") }, data.checking ? "Refreshing" : "Refresh")),
-  ].filter(Boolean));
-
   const held = document.activeElement?.dataset?.id, top = scrollY;
   const groups = Object.entries(GROUPS).map(([group, name]) => {
     const items = seen.filter(o => o.group === group), unfolded = open.has(group) || !!words;
@@ -249,18 +242,38 @@ function draw() {
   scrollTo(0, top);
 }
 
+let touched = Date.now();
+for (const sign of ["pointermove", "keydown", "wheel"]) addEventListener(sign, () => { touched = Date.now(); }, { passive: true });
+/** Whether somebody looks at this page. Reading what is new uses their plan, so it stops when nobody does. An app's pane can
+    say that it is visible when it is not; it then draws hardly any frames. */
+async function watched() {
+  const idle = (Date.now() - touched) / 60000;
+  if (document.hidden || idle > 60) return false;
+  if (idle < 2) return true;
+  let frames = 0, on = true;
+  const frame = () => { frames++; if (on) requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  await new Promise(done => setTimeout(done, 400));
+  on = false;
+  return frames > 4;
+}
+
 async function load() {
+  const looking = await watched();
   let text;
   try {
-    const answer = await fetch("/data?k=" + encodeURIComponent(token) + "&hours=" + $("hours").value);
+    const answer = await fetch("/data?k=" + encodeURIComponent(token) + "&hours=" + $("hours").value + (looking ? "&visible=1" : ""));
     if (!answer.ok) throw Error(answer.status);
     text = await answer.text();
   } catch {
     $("panes").classList.add("stale");
-    $("news").replaceChildren(el("div", { class: "news bad" }, "This page has stopped, because nobody looked at it for ten minutes. Type /last-word in any chat to open it again."));
+    $("news").className = "news";
+    $("news").textContent = "This page has stopped, because nobody looked at it for ten minutes. Type /last-word in any chat to open it again.";
     return;
   }
   const now = JSON.parse(text);
+  $("news").className = now.trouble ? "news" : "soft";
+  $("news").textContent = now.trouble ? now.trouble + " It tries again in five minutes." : !looking ? "Paused. Move the mouse here to go on." : now.checking ? now.checking + "…" : "Up to date. It follows your chats while you look at it.";
   if (now.hours !== +$("hours").value) return;   // the answer to an earlier choice
   if (getSelection().toString()) return;   // nothing moves while something is being copied
   const same = JSON.stringify({ ...now, now: Math.floor(now.now / 60) });
@@ -294,7 +307,8 @@ addEventListener("keydown", e => {
   }
   else if (e.key === "/") { e.preventDefault(); $("search").focus(); }
 });
+document.addEventListener("visibilitychange", () => document.hidden || load());
 load();
-setInterval(load, 4000);
+setInterval(load, 3000);
 </script>
 </html>

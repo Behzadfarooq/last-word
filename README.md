@@ -39,7 +39,9 @@ Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with eve
 
 Each one can be opened in its chat, marked as done, or hidden for 12 hours; both can be undone. Arrow keys move, `E` marks as done, `/` searches.
 
-What waits and what is being worked on comes straight from the records both apps keep. For the rest somebody has to read the answers: press **Refresh**, and your own Claude Code reads the new ones, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A very full day (300 messages in 16 chats) takes one to two minutes and roughly 150,000 tokens; after that it reads only what is new, with the rest of that project's messages in short.
+**It keeps itself up to date.** What waits, what is being worked on and which chats you archived come straight from the records both apps keep, within seconds. Whether something is done takes a reader: while you look at the page, your own Claude Code reads each new answer, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A chat you archive or delete waits for nothing any more.
+
+**What it uses of your plan:** the first time it reads the whole day, for a very full one (300 messages in 16 chats) one to two minutes and roughly 150,000 tokens. After that only what is new, about 1,000 to 2,500 tokens when an agent finishes a turn, at most every 20 seconds per project. It reads nothing while the page is not on your screen, or an hour after you last touched it.
 
 It works on what the apps already recorded, so you see your past days at once, with or without the hook.
 
@@ -79,6 +81,6 @@ Tests: `python3 -m unittest` in this folder.
 
 ## What leaves your machine
 
-- **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. "Refresh" sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
+- **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. While you look at it, it sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
 - **The hook sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
 - **What the agent is shown goes to its model provider,** like everything in a chat. So words you typed in a Codex chat can reach Anthropic through a Claude chat of the same project, and the other way round. Leave it off if you keep the two apart on purpose.
