@@ -2,131 +2,221 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What I asked my agents</title>
+<title>Last Word</title>
 <style>
 :root {
   color-scheme: light dark;
-  --ground: #EDF1F6; --sheet: #FFFFFF; --ink: #17212F; --soft: #56657A; --rule: #DAE1EA; --hover: #F4F7FA; --picked: #E4ECFC;
-  --waiting: #E39A1B; --look: #B3194F; --working: #2B5FE3; --done: #1C9C78; --quiet: #8A97A9;
+  --ground: #f8f9fb; --sheet: #fff; --ink: #191b27; --soft: #646978; --rule: #e3e5eb;
+  --hover: #f6f7fa; --picked: #f1f0ff; --accent: #5646ce; --live: #168465;
+  --waiting: #b6610a; --changed: #b73666; --unfinished: #97621c; --working: #5253cd; --done: #29816e;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #10151C; --sheet: #171C24; --ink: #E7ECF3; --soft: #9AA7B9; --rule: #28303C; --hover: #1C232C; --picked: #202C44;
-    --waiting: #D99A2B; --look: #E8557F; --working: #5B8CFF; --done: #3DB794; --quiet: #6F7D91;
+    --ground: #101115; --sheet: #191a20; --ink: #f2f2f6; --soft: #a5a8b6; --rule: #30313a;
+    --hover: #22232b; --picked: #302c51; --accent: #b2a7ff; --live: #60d6a8;
+    --waiting: #faba68; --changed: #ff8db2; --unfinished: #e6ae72; --working: #a9a5ff; --done: #66c6ad;
   }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.45 "Avenir Next", Avenir, system-ui, sans-serif; }
-main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 80px; }
-h1 { font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
-h2, h3, p, dl, dd { margin: 0; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+header { background: var(--sheet); border-bottom: 1px solid var(--rule); }
+main, .bar { width: min(100% - 64px, 1060px); margin: auto; }
+main { padding: 38px 0 80px; }
+h2, p, dl, dd { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--working); outline-offset: 2px; }
-.soft { color: var(--soft); }
-.act { border: 1px solid var(--rule); border-radius: 7px; padding: 6px 13px; background: var(--sheet); font-size: 14px; font-weight: 500; white-space: nowrap; }
-.act:hover { border-color: var(--soft); }
-.act:disabled { cursor: default; color: var(--soft); border-color: var(--rule); }
+button, select { cursor: pointer; }
+button { background: none; border: 0; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.soft, time { color: var(--soft); }
+.bar, .brand, .views, .views button, .tools, label, .act, .state, .head, .acts, .hand { display: flex; align-items: center; gap: 8px; }
+.bar { height: 68px; gap: 36px; }
+.brand { font-weight: 680; font-size: 19px; letter-spacing: -.035em; white-space: nowrap; }
+.views { align-self: stretch; gap: 24px; }
+.views button { height: 100%; color: var(--soft); font-weight: 550; border-bottom: 2px solid transparent; padding-top: 2px; }
+.views button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.views button[aria-pressed=false]:hover { color: var(--ink); }
+#news { margin-left: auto; color: var(--soft); font-size: 13px; }
+#news.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--live); margin: 0 8px 1px 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 11%, transparent); }
+#problem { margin: 16px auto 0; color: var(--changed); }
+.tools { flex-wrap: wrap; }
+.apps { display: flex; align-items: center; gap: 3px; background: color-mix(in srgb, var(--soft) 9%, transparent); padding: 4px; border-radius: 11px; margin-right: auto; }
+.apps button { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--soft); font-weight: 550; font-size: 13px; padding: 7px 12px; border-radius: 8px; white-space: nowrap; }
+.apps button:hover { color: var(--ink); }
+.apps button[aria-pressed=true] { color: var(--ink); background: var(--sheet); box-shadow: 0 1px 4px #11142d19, 0 0 0 1px #11142d08; }
+.apps small { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--soft); }
+[data-app="Claude Code"] { --app: #d46e45; }
+[data-app="Codex"] { --app: #5974dd; }
+[data-app]::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--app); border-radius: 50%; }
+.meta::before { margin-right: 6px; }
+label, .act { border-radius: 8px; white-space: nowrap; font-size: 13px; font-weight: 500; }
+label { position: relative; background: var(--sheet); border: 1px solid var(--rule); height: 36px; box-shadow: 0 1px 2px #10112c05; }
+label:hover, .act:hover { border-color: var(--soft); }
+label:focus-within { outline: 2px solid var(--accent); }
+label > svg { position: absolute; left: 11px; pointer-events: none; color: var(--soft); }
+label:has(select)::after { content: ""; position: absolute; right: 13px; top: 13px; width: 5px; height: 5px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+input, select { appearance: none; border: none; background: transparent; padding: 0 31px 0 35px; height: 100%; outline: none; min-width: 0; }
+select { field-sizing: content; max-width: 200px; text-overflow: ellipsis; }
+option, optgroup { background: var(--sheet); }
+input { width: 208px; font-weight: 400; }
+input::placeholder { color: var(--soft); }
+kbd { position: absolute; right: 9px; color: var(--soft); font: 12px/18px system-ui; border: 1px solid var(--rule); border-radius: 4px; width: 18px; text-align: center; pointer-events: none; }
+input:not(:placeholder-shown) + kbd { display: none; }
+
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select { align-items: center; justify-content: start; padding-right: 32px; overflow: hidden; }
+  select::picker-icon { display: none; }
+  select::picker(select) { margin-block: 7px; padding: 6px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 13px; box-shadow: 0 10px 32px #10112c1c, 0 2px 5px #10112c09; max-height: min(420px, 58vh); overscroll-behavior: contain; }
+  #chat::picker(select) { width: min(336px, 100vw - 32px); }
+  #hours::picker(select) { min-width: 174px; }
+  optgroup { border-top: 1px solid var(--rule); margin-top: 5px; padding: 6px 0 0; color: var(--soft); font-size: 12px; }
+  option { min-height: 36px; padding: 8px 10px; border-radius: 7px; font-size: 13px; font-weight: 450; color: var(--ink); white-space: normal; overflow-wrap: anywhere; gap: 8px; }
+  option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
+  option:checked { background: var(--picked); color: var(--accent); font-weight: 550; }
+  option:hover { background: var(--hover); }
+}
+.panes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+.panes.reading { grid-template-columns: minmax(0, 1fr) minmax(340px, 39%); }
+.list { container-type: inline-size; }
+.group { margin-top: 28px; }
+.head { margin-bottom: 10px; text-align: left; }
+.head h2 { font-size: 16px; font-weight: 610; letter-spacing: -.02em; }
+.count { font-size: 12px; font-weight: 550; color: var(--soft); background: color-mix(in srgb, var(--soft) 10%, transparent); border-radius: 6px; padding: 0 6px; line-height: 20px; }
+.group:has(.reply) .count { color: var(--accent); background: var(--picked); }
+.head[aria-expanded=false] svg { transform: rotate(-90deg); }
+.rows, .detail { border: 1px solid var(--rule); background: var(--sheet); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 4px #17183603; }
+.row { display: flex; align-items: center; }
+.row + .row, .more { border-top: 1px solid var(--rule); }
+.item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; text-align: left; padding: 15px 20px; }
+.row:hover, .more:hover { background: var(--hover); }
+.row:has([aria-current=true]) { background: var(--picked); }
+.what { flex: 1; min-width: 0; }
+.what, .note, .meta { display: block; }
+.what b, .meta, .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what b { display: block; line-height: 1.4; font-size: 15px; letter-spacing: -.01em; font-weight: 600; }
+.meta { font-size: 12.5px; color: var(--soft); font-weight: 430; }
+.name { display: flex; gap: 10px; align-items: baseline; }
+.name b { flex-shrink: 0; max-width: 69%; }
+.note { margin-top: 3px; color: var(--soft); }
+time { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.act { justify-content: center; padding: 7px 12px; border: 1px solid var(--rule); background: var(--sheet); line-height: 18px; }
 .act.main { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.act.main:hover { opacity: .85; }
+.row > .act { margin-right: 20px; min-width: 142px; border-color: transparent; color: var(--soft); background: transparent; }
+.row > .act:hover { color: var(--ink); background: var(--sheet); border-color: var(--rule); }
+.row > .reply { color: var(--accent); background: var(--picked); }
+.row > .reply:hover { background: var(--accent); color: var(--sheet); }
+.more { width: 100%; color: var(--accent); padding: 11px; }
+.empty { text-align: center; margin: 80px 0; color: var(--soft); }
+svg { flex: none; }
+.waiting { --tone: var(--waiting); }
+.changed { --tone: var(--changed); }
+.working { --tone: var(--working); }
+.unfinished { --tone: var(--unfinished); }
+.done { --tone: var(--done); }
+.mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--tone, var(--soft)); background: color-mix(in srgb, currentColor 9%, transparent); }
 
-.views { display: inline-flex; margin-top: 16px; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--sheet); }
-.views button { border: 0; background: none; padding: 7px 16px; font-size: 14px; font-weight: 500; }
-.views button[aria-pressed=true] { background: var(--ink); color: var(--sheet); }
-.tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
-.tools > * { border: 1px solid var(--rule); border-radius: 7px; background: var(--sheet); padding: 6px 11px; font-size: 14px; min-width: 0; }
-#chat { max-width: 230px; }
-#search { flex: 1 1 160px; }
-#news { font-size: 14px; margin: 0 0 14px; }
-.news { background: var(--sheet); border-radius: 10px; padding: 12px 18px; border-left: 5px solid var(--look); }
-
-.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 16px; align-items: start; }
-.group { background: var(--sheet); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
-.head { display: flex; gap: 9px; align-items: center; width: 100%; padding: 12px 18px; border: 0; background: none; text-align: left; }
-.head h2 { font-size: 16px; font-weight: 600; }
-.head .fold { margin-left: auto; font-size: 13px; }
-button.head:hover { background: var(--hover); }
-.session { display: flex; align-items: center; padding-right: 14px; }
-.session .head { flex: 1; min-width: 0; align-items: baseline; }
-.session .mark { align-self: center; }
-.session .what { min-width: 0; flex: 1; }
-.session .what p { color: var(--soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panes:has(#detail[hidden]) { grid-template-columns: minmax(0, 1fr); }
-.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 16px; width: 100%; padding: 10px 18px 11px 37px; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; }
-.item:hover { background: var(--hover); }
-.item[aria-current=true] { background: var(--picked); }
-.item:focus-visible { outline-offset: -3px; }
-.item b { font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.item .side { text-align: right; font-size: 13px; color: var(--soft); white-space: nowrap; }
-.item .note { color: var(--soft); font-size: 14px; }
-.app { border: 1px solid var(--rule); border-radius: 5px; padding: 1px 6px; margin-right: 8px; font-size: 12px; color: var(--ink); }
-.hand { display: flex; gap: 8px; align-items: center; color: var(--ink); }
-.item .from { max-width: 13em; overflow: hidden; text-overflow: ellipsis; align-self: end; }
-.item.more { display: block; padding-left: 37px; color: var(--soft); font-size: 14px; }
-
-/* A shape of its own for each group, so that the colour is never alone. */
-.mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--quiet); }
-.mark.waiting { background: var(--waiting); border-radius: 1px; transform: rotate(45deg); }
-.mark.unfinished { background: none; border: 2.5px solid var(--look); }
-.mark.changed { background: var(--look); border-radius: 1px; height: 4px; }
-.mark.working { background: var(--working); border-radius: 2px; }
-.mark.fresh, .mark.later { background: none; border: 1.5px solid var(--quiet); }
-.mark.done { background: var(--done); }
-
-.detail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; background: var(--sheet); border-radius: 10px; padding: 18px 20px 20px; display: grid; gap: 14px; }
-.detail h2 { font-size: 20px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
-.state { display: flex; gap: 9px; align-items: center; font-size: 14px; }
-.acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.detail dl { display: grid; gap: 14px; border-top: 1px solid var(--rule); padding-top: 14px; }
-.detail dt { font-size: 13px; color: var(--soft); }
-.detail dd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.back { display: none; }
-.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; padding: 9px 10px 9px 18px; border-radius: 9px; background: var(--ink); color: var(--sheet); }
-.toast button { border: 0; background: none; font-weight: 600; padding: 4px 8px; }
-.stale { opacity: .5; }
+.detail { position: sticky; top: 16px; margin-top: 28px; max-height: calc(100vh - 32px); overflow: auto; padding: 20px; display: grid; gap: 16px; overflow-wrap: anywhere; }
+.detail h2 { margin-top: 5px; font-size: 20px; line-height: 1.32; font-weight: 620; letter-spacing: -.02em; }
+.state { font-size: 13px; color: var(--soft); }
+.state .mark, .hand .mark { width: 26px; height: 26px; border-radius: 8px; }
+.detail .name { display: block; }
+.detail .name b { max-width: none; }
+.detail .meta { display: none; }
+.change { background: var(--picked); padding: 12px 14px; border-radius: 10px; }
+.detail .change dt { color: var(--accent); }
+.change .soft { margin-top: 5px; font-size: 12px; }
+.back { margin-left: auto; padding: 6px; border-radius: 6px; display: grid; }
+.back:hover { background: var(--hover); }
+.acts { flex-wrap: wrap; }
+.detail dl { display: grid; gap: 16px; border-top: 1px solid var(--rule); padding-top: 16px; }
+.detail dt, summary { font-size: 13px; font-weight: 550; color: var(--soft); margin-bottom: 4px; }
+.detail dd { white-space: pre-wrap; }
+summary { cursor: pointer; }
+.detail .item { padding: 10px 4px; gap: 9px; }
+.detail .what b { font-size: 14px; font-weight: 500; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; width: max-content; max-width: 95%; display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-radius: 10px; background: var(--ink); color: var(--sheet); }
+.toast button { font-weight: 600; }
+.stale { opacity: .55; }
+@container (max-width: 780px) {
+  .name { display: block; }
+  .name b { max-width: 100%; }
+  .item { padding: 14px; gap: 10px; }
+  .row > .act { margin-right: 14px; }
+  .note { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+}
+@container (max-width: 560px) {
+  .row { flex-wrap: wrap; }
+  .item { flex-basis: 100%; align-items: start; }
+  .row > .act { margin: -4px 14px 14px 60px; min-width: 0; }
+  .row > .act:not(.reply) { padding: 3px 0; color: var(--accent); }
+}
+@media (max-width: 1030px) {
+  .tools { row-gap: 10px; }
+  .tools .apps { flex-basis: 100%; width: auto; }
+  .apps button { flex: 1; }
+  .tools label:first-of-type { flex: 1; }
+  input { width: 100%; }
+}
 @media (max-width: 860px) {
-  main { padding: 20px 12px 80px; }
-  h1 { font-size: 22px; }
-  .panes { grid-template-columns: minmax(0, 1fr); }
-  .detail { display: none; }
-  .reading .detail { display: grid; position: static; max-height: none; }
+  main, .bar { width: calc(100% - 32px); }
+  main { padding-top: 24px; }
+  .panes.reading { grid-template-columns: minmax(0, 1fr); }
+  .reading .detail { position: static; max-height: none; }
   .reading .list { display: none; }
-  .back { display: block; justify-self: start; }
-  .item { padding-left: 33px; padding-right: 14px; }
-  .head { padding-left: 14px; }
+  .apps button { padding-inline: 4px; }
+}
+@media (max-width: 580px) {
+  .bar { height: auto; padding-top: 16px; flex-wrap: wrap; gap: 12px; }
+  .views { order: 3; width: 100%; height: 40px; }
+  .tools label:first-of-type { flex: 1 1 100%; }
+  .tools label:has(select) { flex: 1; min-width: 0; }
+  select { width: 100%; max-width: none; }
+  .note { -webkit-line-clamp: 3; }
+  kbd { display: none; }
+}
+@media (max-width: 365px) {
+  .apps button { font-size: 12px; gap: 4px; padding-inline: 2px; }
+  .apps small { font-size: 11px; }
+  label:has(select) svg { display: none; }
+  select { padding-left: 12px; }
 }
 </style>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path fill="#604ce1" d="M1 10Q1 2 9 2h14q8 0 8 8v10q0 8-8 8H12l-6 4v-5q-5-1-5-7Z"/><path fill="white" d="M7 9h8v5q0 6-7 7v-3q3-1 3-3H7zm10 0h8v5q0 6-7 7v-3q3-1 3-3h-4z"/></svg>
+      Last Word
+    </div>
+    <nav class="views" aria-label="View">
+      <button data-view="sessions">Chats</button><button data-view="left">What I asked</button>
+    </nav>
+    <span id="news" role="status">Reading chats…</span>
+  </div>
+</header>
 <main>
-  <h1 id="headline">Reading your chats…</h1>
-  <div class="views" role="group" aria-label="View">
-    <button data-view="sessions">Every session</button><button data-view="left">What’s left to do</button>
-  </div>
   <div class="tools">
-    <select id="hours" aria-label="How far back"><option value="24">Last 24 hours</option><option value="72">Last 3 days</option><option value="168">Last 7 days</option></select>
-    <select id="chat" aria-label="Which chat"></select>
-    <input id="search" type="search" placeholder="Search" aria-label="Search what you asked">
+    <div class="apps" id="apps" role="group" aria-label="Filter by app"></div>
+    <label><input id="search" type="search" placeholder="Search chats" aria-label="Search chats and requests"><kbd>/</kbd></label>
+    <label><select id="chat" aria-label="Filter by chat"><option value="">By chat</option></select></label>
+    <label><select id="hours" aria-label="Time range"><option value="24">Last 24 hours</option><option value="72">Last 3 days</option><option value="168">Last 7 days</option></select></label>
   </div>
-  <p id="news" class="soft"></p>
+  <p id="problem" role="alert" hidden></p>
   <div class="panes" id="panes">
     <div class="list" id="list"></div>
-    <section class="detail" id="detail" aria-label="Details" hidden></section>
+    <section class="detail" id="detail" aria-label="Request details" tabindex="-1" hidden></section>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
 </main>
 <script>
 "use strict";
 const token = new URLSearchParams(location.search).get("k"), $ = id => document.getElementById(id);
-const GROUPS = {   // in the order they matter; a folded one shows its count until it is opened
-  waiting: "Needs your answer",
-  unfinished: "Not finished",
-  changed: "You changed your mind, and this agent may not know",
-  working: "Being worked on now",
-  fresh: "New, not sorted yet",
-  later: "Hidden for now",
-  done: "Nothing left to do",
+const GROUPS = {
+  waiting: "Waiting for you", changed: "Changed instructions", unfinished: "Unfinished",
+  working: "In progress", fresh: "Checking", later: "Hidden for now", done: "Finished",
 };
-const open = new Set(["waiting", "unfinished", "changed", "working"]);   // the groups, and the sessions, that are unfolded
+const open = new Set(["waiting", "changed", "unfinished", "working"]);
 let data = null, last = "", picked = "", shown = 50, view = "sessions";
 
 /** An element with its content. Text goes in as text only: what is shown here was written by anyone. */
@@ -140,7 +230,29 @@ function el(tag, props, ...inside) {
   e.append(...inside.flat().filter(x => x || x === 0));
   return e;
 }
-const mark = group => el("span", { class: "mark " + group, "aria-hidden": "true" });
+const paths = {
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5",
+  filter: "M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  calendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7.5 3v4m9-4v4M3 10h18",
+  waiting: "M6 4h12q3 0 3 3v8q0 3-3 3H9l-5 3V7q0-3 2-3Zm3 7h.1m3.4 0h.1m3.4 0h.1",
+  changed: "M3 8h17l-4-4m4 4-4 4M21 16H4l4 4m-4-4 4-4",
+  working: "M12 3v4m6.4-1.4-2.9 2.9M21 12h-4m1.4 6.4-2.9-2.9M12 21v-4m-6.4 1.4 2.9-2.9M3 12h4",
+  unfinished: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM10 9v6m4-6v6",
+  later: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM12 7v5l3 2",
+  done: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12l3 3 5-6", next: "M9 5l7 7-7 7", down: "m5 9 7 7 7-7", external: "M6 18 18 6M7 6h11v11",
+  close: "M6 6l12 12M6 18 18 6"
+};
+function icon(name, size = 16) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", paths[name] || paths.later);
+  for (const [key, value] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": true })) svg.setAttribute(key, value);
+  svg.append(path);
+  return svg;
+}
+["search", "filter", "calendar"].forEach((name, i) => document.querySelectorAll(".tools label")[i].prepend(icon(name)));
+const mark = group => el("span", { class: "mark " + group, title: GROUPS[group] }, icon(group, 19));
+
 const count = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const clock = t => new Date(t * 1000).toLocaleString([], { hour: "numeric", minute: "2-digit", ...(data.hours > 24 && { weekday: "short" }) });
 const STATES = { done: "Done", answered: "Answered", overtaken: "You changed your mind", forgotten: "Forgotten", stopped: "No answer" };
@@ -163,15 +275,6 @@ function split(orders) {
   return claude && codex ? `: ${claude} in Claude Code, ${codex} in Codex` : "";
 }
 
-/** What a session is doing, for the list of all of them; what needs the person comes first. */
-function standing(c) {
-  const working = c.orders.filter(o => o.group === "working"), left = c.orders.filter(o => ["unfinished", "changed"].includes(o.group)).length;
-  const rest = left ? count(left, "thing isn’t", "things aren’t") + " finished" : "Nothing left to do";
-  if (c.question && !c.archived) return { rank: 0, mark: "waiting", state: "needs your answer", says: c.question };
-  if (working.length) return { rank: 1, mark: "working", state: "working now", says: title(working.at(-1)) + (left ? ` (${rest})` : "") };
-  return { rank: left ? 2 : 3, mark: left ? "unfinished" : "done", state: c.archived ? "archived" : "quiet since " + clock(c.last), says: rest };
-}
-
 /** Where an agent is on an unfinished one right now, if one is. */
 function inHand(o) {
   const work = o.group === "unfinished" && data.byId.get(o.hand);
@@ -181,112 +284,219 @@ function inHand(o) {
 /** What there is to know at a glance, in one line. */
 function gist(o) {
   if (o.group === "waiting") return asks(o) ? o.title && "You had asked: " + o.title : "Waits for your answer to: " + o.chat.question;
+  if (o.chat.archived) return "Archived";
   if (o.state === "stopped") return "The agent stopped without an answer.";
-  if (o.chat.archived) return "You archived this chat";
-  if (o.group === "done") return STATES[o.state] + (o.why ? ": " + o.why : "");
+  if (o.group === "done") return (STATES[o.state] || "Finished") + (o.why ? ": " + o.why : "");
   return o.why;
 }
 
-async function send(path, o = {}, said) {
-  send.busy = true;
-  const answer = await fetch(path + "?" + new URLSearchParams({ k: token, hours: $("hours").value, id: o.id || "", was: o.was || "" }), { method: "POST" });
-  await load();
-  send.busy = false;
-  const after = data.byId.get(o.id);   // what Undo takes back is this, not what may come later
-  if (!said && answer.ok) return;
-  $("toast").replaceChildren(...(answer.ok ? [said, el("button", { onclick: () => { $("toast").hidden = true; send("/undo", after); } }, "Undo")] : ["That has just changed. Look again."]));
-  $("toast").hidden = false;
-  clearTimeout(send.timer);
-  send.timer = setTimeout(() => { $("toast").hidden = true; }, 7000);
+function toast(message, undo) {
+  const box = $("toast");
+  box.replaceChildren(message);
+  if (undo) box.append(el("button", { onclick: () => { box.hidden = true; send("/undo", undo); } }, "Undo"));
+  box.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { box.hidden = true; }, 7000);
+}
+
+async function send(path, o, said) {
+  // Opening a chat doesn't change any requests. Don't block a second action while the app opens.
+  const change = path !== "/open";
+  if (change && send.busy) return;
+  if (change) send.busy = true;
+  try {
+    const query = new URLSearchParams({ k: token, hours: $("hours").value, id: o.id, was: o.was });
+    const answer = await fetch(path + "?" + query, { method: "POST" });
+    if (!change && answer.ok) return;
+    await load(true);
+    if (!answer.ok) toast("That request changed. Check it again.");
+    else if (said) toast(said, data.byId.get(o.id));   // Undo only the version we just saw
+  } catch {
+    toast("Couldn’t confirm that action. Check the chat before trying again.");
+  } finally {
+    if (change) send.busy = false;
+  }
 }
 function finish(path, said) {   // and on to the next one, like a mail program
   const o = data.byId.get(picked), items = visible(), at = items.indexOf(picked);
-  if (send.busy || !o || !isOpen(o)) return;
-  picked = items[at + 1] || items[at - 1] || "";
-  $("panes").classList.remove("reading");
+  if (send.busy || !o || !isOpen(o) || o.note) return;
+  picked = view === "sessions" ? "" : items[at + 1] || items[at - 1] || "";
+  draw();
   send(path, o, said);
 }
 const markDone = () => finish("/done", data.byId.get(picked)?.group === "waiting" ? "Dismissed." : "Marked as done.");
-const visible = () => [...document.querySelectorAll(".item[data-id]")].map(e => e.dataset.id);
+const visible = () => [...document.querySelectorAll("#list .item[data-id]")].map(e => e.dataset.id);
 
-function pick(id, read) {
-  picked = id;
-  if (read) $("panes").classList.add("reading");
-  draw();
+// Lead with the question or conflicting instruction, even when the same chat is busy.
+function lead(orders) {
+  return orders.find(asks) || orders.find(o => o.group === "changed" && !o.note)
+    || orders.find(o => o.group === "working") || orders.find(o => isOpen(o) && !o.note) || orders[0];
 }
 
-function item(o) {
-  const line = gist(o);
-  return el("button", { class: "item", "data-id": o.id, "aria-current": String(o.id === picked), onclick: () => pick(o.id, true) },
-    el("b", {}, title(o)), el("span", { class: "side" }, el("span", { class: "app" }, o.chat.app), clock(o.group === "waiting" && o.ended || o.when)),
-    el("span", { class: "note" }, line, inHand(o) && el("span", { class: "hand" }, mark("working"), inHand(o))), el("span", { class: "side from" }, o.chat.name));
+function age(t) {
+  const minutes = Math.max(0, Math.floor((data.now - t) / 60));
+  return el("time", { title: clock(t) }, !minutes ? "Now" : minutes < 60 ? minutes + "m ago" : minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : clock(t));
+}
+
+function item(o, session = false) {
+  const c = o.chat, selected = data.byId.get(picked);
+  const current = session ? selected?.chat === c : picked === o.id;
+  const change = o.group === "changed" && !o.note;
+  const meta = c.app + " · " + (session ? c.project : c.name);
+  let line = inHand(o) || gist(o);
+  if (session) {
+    line = title(o);
+    if (change) line = o.why || o.newer.text;
+    if (o.group === "unfinished") line = inHand(o) || o.why || line;
+    if (c.archived) line = "Archived · " + line;
+    if (o.note === "left") line = "New instruction sent. Waiting for the agent.";
+    if (o.group === "working") {
+      const left = c.orders.filter(isOpen).length;
+      if (left) line = `${left} unfinished · ${line}`;
+    }
+  }
+  const review = () => pick(o.id);
+  return el("div", { class: "row" },
+    el("button", { class: "item", "data-id": o.id, "aria-current": String(current), onclick: review },
+      mark(o.group), el("span", { class: "what" },
+        el("span", { class: "name" }, el("b", {}, session ? c.name : title(o)), el("span", { class: "meta", "data-app": c.app }, meta)),
+        line && el("span", { class: "note" }, line)),
+      age(session ? c.last : o.ended || o.when)),
+    session && (change || !c.link
+      ? el("button", { class: "act" + (change ? " reply" : ""), onclick: review }, change ? "Review change" : "Details", icon("next", 14))
+      : el("button", { class: "act" + (asks(o) ? " reply" : ""), onclick: () => send("/open", o) }, asks(o) ? "Reply in chat" : "Open chat", icon("external", 14))));
+}
+
+function closeDetail() {
+  const row = $("list").querySelector('[aria-current=true]');
+  picked = "";
+  draw();
+  if (row) document.querySelector(`#list [data-id="${CSS.escape(row.dataset.id)}"]`)?.focus();
+}
+
+function pick(id) {
+  picked = id;
+  draw();
+  if (!picked) return;
+  $("detail").scrollTop = 0;
+  if (matchMedia("(max-width: 860px)").matches) {
+    $("detail").focus({ preventScroll: true });
+    $("detail").scrollIntoView({ block: "start" });
+  }
 }
 
 function detail() {
   const o = data.byId.get(picked), box = $("detail");
   box.hidden = !o;
+  $("panes").classList.toggle("reading", !!o);
   if (!o) return;
-  const active = isOpen(o), fact = (name, text) => text && el("div", {}, el("dt", {}, name), el("dd", {}, text));
+  const fact = (name, text) => text && el("div", {}, el("dt", {}, name), el("dd", {}, text));
+  const others = view === "sessions" ? o.chat.orders.filter(x => x !== o).reverse() : [];
+  const showHistory = box.dataset.chat === o.chat.id && box.querySelector("details")?.open;
+  box.dataset.chat = o.chat.id;
+  const changing = o.group === "changed";
   box.replaceChildren(...[
-    el("button", { class: "act back", onclick: () => $("panes").classList.remove("reading") }, "Back to the list"),
-    el("p", { class: "state" }, mark(o.group), o.chat.archived ? "You archived this chat" : STATES[o.state] || GROUPS[o.group]),
-    el("h2", {}, title(o)),
-    o.why && el("p", {}, o.why),
+    el("div", { class: "state" }, mark(o.group), o.chat.archived ? "Archived" : GROUPS[o.group],
+      el("button", { class: "back", "aria-label": "Back to list", title: "Back to list (Esc)", onclick: closeDetail }, icon("close", 18))),
+    el("div", {}, el("p", { class: "soft" }, named(o.chat) + " · " + o.chat.project), el("h2", {}, changing ? `Update ${o.chat.name}?` : title(o))),
+    o.why && !changing && el("p", {}, o.why),
     inHand(o) && el("p", { class: "hand" }, mark("working"), inHand(o)),
+    changing && el("dl", {}, fact("Earlier instruction · " + clock(o.when), o.text),
+      el("div", { class: "change" }, el("dt", {}, "New instruction · " + clock(o.newer.when)), el("dd", {}, o.newer.text), el("dd", { class: "soft" }, "From " + named(o.newer.chat)))),
     el("div", { class: "acts" },
-      o.group === "changed" && !o.note && o.current && el("button", { class: "act main", onclick: () => send("/tell", o) }, "Tell that agent"),
-      o.chat.link && el("button", { class: "act" + (o.group === "changed" && o.current ? "" : " main"), onclick: () => send("/open", o) }, "Open the chat"),
-      active && !o.note && [el("button", { class: "act", onclick: markDone }, o.group === "waiting" ? "Dismiss" : "Mark as done"),
+      changing && !o.note && o.current && el("button", { class: "act main", onclick: () => send("/tell", o) }, "Send new instruction"),
+      o.chat.link && el("button", { class: "act" + (changing && o.current ? "" : " main"), onclick: () => send("/open", o) }, asks(o) ? "Reply in chat" : "Open chat", icon("external", 14)),
+      isOpen(o) && !o.note && [el("button", { class: "act", onclick: markDone }, o.group === "waiting" ? "Dismiss" : "Mark as done"),
         el("button", { class: "act", onclick: () => finish("/later", "Hidden for 12 hours.") }, "Hide for 12 hours")]),
-    o.group === "changed" && !o.current && !o.note && el("p", { class: "soft" }, "You have said more in this project since. That is being read first."),
-    o.note && el("p", { class: "soft" }, { heard: "That agent has been told.", left: "Left for that agent. It hears it at its next step, or with your next message there.", past: "Left for that agent more than a day ago. It may not have heard it." }[o.note]),
+    changing && !o.current && !o.note && el("p", { class: "soft" }, "Checking your latest messages before you can send this."),
+    o.note && el("p", { class: "soft" }, { heard: "The agent received your instruction.", left: "Sent. The agent will see it at its next step.", past: "Sent over a day ago. The agent may have missed it." }[o.note]),
     el("dl", {},
-      el("div", {}, el("dt", {}, "Chat"), el("dd", {}, named(o.chat) + ", in " + o.chat.project)),
-      o.group === "waiting" && fact("The agent says", o.reply),
-      o.group !== "waiting" && fact("The agent had said", o.text.length < 80 && o.answers),
-      fact("You said, " + clock(o.when), o.text),
-      o.newer && fact("You said later, " + clock(o.newer.when) + ", in " + named(o.newer.chat), o.newer.text),
-      !["waiting", "working"].includes(o.group) && fact("The agent answered", o.reply || "Nothing.")),
+      o.group !== "waiting" && fact("Earlier reply", o.text.length < 80 && o.answers),
+      !changing && fact("You asked · " + clock(o.when), o.text),
+      !changing && o.newer && fact("You said later · " + named(o.newer.chat), o.newer.text),
+      fact(changing ? "Reply to the earlier instruction" : "Agent’s reply", o.reply)),
+    others.length && el("details", { open: showHistory }, el("summary", {}, count(others.length, "other request") + " in this chat"), others.map(x => item(x))),
   ].filter(Boolean));
 }
 
-function draw() {
-  const words = $("search").value.trim().toLowerCase(), chat = $("chat").value;
-  const every = [...data.byId.values()], has = g => every.filter(o => o.group === g).length;
-  const seen = every.filter(o => (!chat || o.chat.id === chat || o.chat.app === chat) && (!words || [o.title, o.text, o.reply, named(o.chat), o.chat.project].join(" ").toLowerCase().includes(words))).sort((a, b) => b.when - a.when);
-  const questions = every.filter(asks).length, left = has("unfinished") + has("changed");
-  const says = [questions && count(questions, "chat needs", "chats need") + " your answer", left && count(left, "thing you asked isn’t", "things you asked aren’t") + " finished"].filter(Boolean).join(", and ");
-  $("headline").textContent = !every.length ? "You haven’t asked your agents anything in this time." : says ? says + "." : "Nothing needs you right now.";
-  document.title = (questions ? `(${questions}) ` : "") + "What I asked my agents";
+const apps = ["Claude Code", "Codex"];
+let app = "";
+for (const name of ["", ...apps]) {
+  const button = el("button", { "data-app": name || null, onclick: () => {
+    app = name;
+    $("chat").value = "";
+    resetFilter();
+  } }, name || "All chats", el("small"));
+  $("apps").append(button);
+}
 
-  const choice = (value, name, orders) => { const n = orders.filter(isOpen).length; return el("option", { value, selected: value === chat }, name + (n ? `, ${n} open` : "")); };
-  $("chat").replaceChildren(choice("", "All chats", every), ...["Claude Code", "Codex"].map(app => el("optgroup", { label: app },
-    choice(app, "All of " + app, every.filter(o => o.chat.app === app)), data.chats.filter(c => c.app === app).map(c => choice(c.id, c.name, c.orders)))));
+function filters() {
+  const options = $("chat"), chats = data.chats.filter(c => !app || c.app === app);
+  if (!chats.some(c => c.id === options.value)) options.value = "";
+  for (const button of $("apps").children) {
+    const name = button.dataset.app || "";
+    button.setAttribute("aria-pressed", String(app === name));
+    button.lastChild.textContent = data.chats.filter(c => (!name || name === c.app) && (!c.archived || view !== "sessions")).length;
+  }
+  if (CSS.supports("selector(:open)") && options.matches(":open")) return;
+  const choice = c => {
+    const n = c.orders.filter(isOpen).length;
+    const suffix = c.archived ? " · Archived" : n ? ` · ${n} open` : "";
+    return el("option", { value: c.id, selected: options.value === c.id, "data-app": c.app }, c.name + suffix);
+  };
+  options.replaceChildren(el("option", { value: "" }, "By chat"), ...apps.map(name => {
+    const group = chats.filter(c => c.app === name);
+    return group.length && el("optgroup", { label: name }, group.map(choice));
+  }).filter(Boolean));
+}
+
+function resetFilter() {
+  if (!data) return;
+  if ($("chat").value) open.add("done");
+  else open.delete("done");
+  picked = "";
+  shown = 50;
+  draw();
+}
+
+function draw() {
+  filters();
+  const words = $("search").value.trim().toLowerCase(), chat = $("chat").value;
+  const every = [...data.byId.values()];
+  const seen = every.filter(o => (!app || o.chat.app === app) && (!chat || o.chat.id === chat) && (!words || [o.title, o.text, o.reply, o.why, o.chat.question, named(o.chat), o.chat.project].join(" ").toLowerCase().includes(words))).sort((a, b) => b.when - a.when);
+  const sessions = view === "sessions";
+  const questions = every.filter(asks).length;
+  document.title = (questions ? `(${questions}) ` : "") + "Last Word";
+  $("search").placeholder = sessions ? "Search chats" : "Search requests";
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
 
   const held = document.activeElement?.dataset?.id, top = scrollY;
-  const fold = key => () => { open.has(key) ? open.delete(key) : open.add(key); draw(); };
-  const lines = (key, items) => (open.has(key) || !!words) && [...items.slice(0, shown).map(item),
-    items.length > shown && el("button", { class: "item more", onclick: () => { shown += 50; draw(); } }, `${items.length - shown} more`)];
-  const groups = view === "left" ? Object.entries(GROUPS).map(([group, name]) => {
-    const items = seen.filter(o => o.group === group), unfolded = open.has(group) || !!words;
-    return items.length && el("section", { class: "group" },
-      el("button", { class: "head", "aria-expanded": String(unfolded), onclick: fold(group) },
-        mark(group), el("h2", {}, name), el("span", { class: "soft" }, items.length + split(items)), el("span", { class: "fold soft" }, unfolded ? "Hide" : "Show")),
-      lines(group, items));
-  }).filter(Boolean) : data.chats.filter(c => !c.archived || chat === c.id).map(c => ({ c, items: seen.filter(o => o.chat === c), now: standing(c) }))
-    .filter(x => x.items.length).sort((a, b) => a.now.rank - b.now.rank || b.c.last - a.c.last).map(({ c, items, now }) => el("section", { class: "group" },
-      el("div", { class: "session" },
-        el("button", { class: "head", "aria-expanded": String(open.has(c.id) || !!words), onclick: fold(c.id) }, mark(now.mark),
-          el("span", { class: "what" }, el("h2", {}, c.name), el("p", {}, now.says)), el("span", { class: "side" }, el("span", { class: "app" }, c.app), now.state)),
-        c.link && el("button", { class: "act", onclick: () => send("/open", c.orders.at(-1)) }, "Open")),
-      lines(c.id, [...items.filter(isOpen), ...items.filter(o => !isOpen(o))])));
-  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
-  $("list").replaceChildren(...(groups.length ? groups : [el("p", { class: "soft" }, every.length ? "Nothing matches. Clear the search or choose another chat." : "Choose a longer time above.")]));
-  const ids = visible();
-  if (!data.byId.has(picked) || !ids.includes(picked)) picked = ids[0] || "";
-  document.querySelector(`.item[data-id="${picked}"]`)?.setAttribute("aria-current", "true");
+  const groups = [];
+  function section(key, name, items) {
+    if (!items.length) return;
+    const unfolded = sessions || open.has(key) || !!words;
+    const toggle = () => { open.has(key) ? open.delete(key) : open.add(key); draw(); };
+    groups.push(el("section", { class: "group" },
+      el(sessions ? "div" : "button", sessions ? { class: "head" } : { class: "head", "aria-expanded": String(unfolded), onclick: toggle },
+        el("h2", {}, name), el("span", { class: "count", title: items.length + split(items) }, items.length), !sessions && icon("down")),
+      unfolded && el("div", { class: "rows" }, (sessions ? items : items.slice(0, shown)).map(o => item(o, sessions)),
+        !sessions && items.length > shown && el("button", { class: "more", onclick: () => { shown += 50; draw(); } }, `Show ${items.length - shown} more`))));
+  }
+  if (sessions) {
+    const chats = data.chats.filter(c => !c.archived || chat === c.id)
+      .map(c => lead(seen.filter(o => o.chat === c))).filter(Boolean).sort((a, b) => b.chat.last - a.chat.last);
+    const needs = chats.filter(o => ["waiting", "changed"].includes(o.group) && !o.note);
+    section("needs", "Needs you", needs);
+    section("working", "In progress", chats.filter(o => o.group === "working"));
+    section("unfinished", "Unfinished", chats.filter(o => o.group === "unfinished"));
+    section("other", "Other chats", chats.filter(o => ["fresh", "later", "done"].includes(o.group) || o.note));
+  } else {
+    for (const [key, name] of Object.entries(GROUPS)) section(key, name, seen.filter(o => o.group === key));
+  }
+  $("list").replaceChildren(...(groups.length ? groups : [el("p", { class: "empty" }, words || chat || app ? "No matches. Try another search or filter." : "No chats here yet. Try a longer time range.")]));
+  if (!data.byId.has(picked) || !$("list").querySelector('[aria-current=true]')) picked = "";
   detail();
-  if (held) document.querySelector(`.item[data-id="${held}"]`)?.focus({ preventScroll: true });
+  if (held) document.querySelector(`.item[data-id="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   scrollTo(0, top);
 }
 
@@ -306,7 +516,7 @@ async function watched() {
   return frames > 4;
 }
 
-async function load() {
+async function load(afterAction = false) {
   const looking = await watched();
   let text;
   try {
@@ -315,15 +525,21 @@ async function load() {
     text = await answer.text();
   } catch {
     $("panes").classList.add("stale");
-    $("news").className = "news";
-    $("news").textContent = "This page has stopped, because nobody looked at it for ten minutes. Type /last-word in any chat to open it again.";
+    $("news").className = "";
+    $("news").textContent = "Offline";
+    $("problem").hidden = false;
+    $("problem").textContent = "Can’t reach Last Word. Type /last-word in Claude Code or $last-word in Codex to reopen it.";
+    last = "";
     return;
   }
   const now = JSON.parse(text);
-  $("news").className = now.trouble ? "news" : "soft";
-  $("news").textContent = now.trouble ? now.trouble + " It tries again in five minutes." : !looking ? "Paused. Move the mouse here to go on." : now.checking ? now.checking + "…" : "Up to date. It follows your chats while you look at it.";
   if (now.hours !== +$("hours").value) return;   // the answer to an earlier choice
-  if (getSelection().toString()) return;   // nothing moves while something is being copied
+  $("problem").hidden = !now.trouble;
+  $("problem").textContent = now.trouble ? now.trouble + " Retrying in five minutes." : "";
+  $("news").className = looking && !now.trouble ? "live" : "";
+  $("news").textContent = now.trouble ? "Check failed" : !looking ? "Paused" : now.checking ? "Checking…" : "Live";
+  $("news").title = now.checking || "Updates automatically while you’re here.";
+  if (!afterAction && getSelection().toString()) return;   // nothing moves while something is being copied
   const same = JSON.stringify({ ...now, now: Math.floor(now.now / 60) });
   if (same === last) return;
   last = same;
@@ -337,26 +553,23 @@ async function load() {
   draw();
 }
 
-$("hours").addEventListener("change", () => { $("panes").classList.add("stale"); load(); });
-$("chat").addEventListener("change", () => {
-  const one = data.chats.some(c => c.id === $("chat").value);
-  one ? open.add("done").add($("chat").value) : open.delete("done");
-  shown = 50;
-  draw();
-});
-$("search").addEventListener("input", () => { shown = 50; if (data) draw(); });
-for (const b of document.querySelectorAll(".views button")) b.addEventListener("click", () => { view = b.dataset.view; shown = 50; if (data) draw(); });
+$("hours").addEventListener("change", () => { picked = last = ""; $("panes").classList.add("stale"); load(); });
+$("chat").addEventListener("change", resetFilter);
+$("search").addEventListener("input", () => { picked = ""; shown = 50; if (data) draw(); });
+for (const b of document.querySelectorAll(".views button")) b.addEventListener("click", () => { view = b.dataset.view; picked = ""; shown = 50; if (data) draw(); });
 addEventListener("keydown", e => {
   if (!data || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "Escape" && picked) { closeDetail(); return; }
   const ids = visible(), step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key];
-  if (step) {
+  if (step && ids.length) {
     e.preventDefault();
-    pick(ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(picked) + step))]);
-    const now = document.querySelector(`.item[data-id="${picked}"]`);
+    const current = $("list").querySelector("[aria-current=true]")?.dataset.id;
+    pick(ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(current) + step))]);
+    const now = $("list").querySelector(`.item[data-id="${CSS.escape(picked)}"]`);
     now?.focus({ preventScroll: true });
     now?.scrollIntoView({ block: "nearest" });
   } else if (e.key === "e") {
-    picked = document.activeElement?.dataset?.id || picked;
+    if (!picked) picked = document.activeElement?.dataset?.id || "";
     markDone();
   }
   else if (e.key === "/") { e.preventDefault(); $("search").focus(); }

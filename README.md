@@ -29,19 +29,21 @@ A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 t
 
 Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It has two views.
 
-**Every session** shows all your chats, in Claude Code and Codex together: what each one is doing right now, which one waits for you, and what is not finished in it. Unfold one to see everything you asked there.
+**Chats** opens first. Choose **All chats**, **Claude Code** or **Codex** to see the chats for that app and how many there are. Use **By chat** to pick a single conversation. **Needs you** puts questions and changed instructions at the top. Select a row to see your request, the reply and the other requests in the chat.
 
-**What's left to do** works like a mail inbox: what needs you is on top, what is done is folded away, and a click shows the details beside the list.
+**What I asked** groups individual requests by status. Select a heading to show or hide the requests in that group.
 
 | | |
 |---|---|
-| Needs your answer | the question an agent is waiting with |
-| Not finished | what you asked, in a few plain words, what is still missing, and whether an agent is on it now |
-| You changed your mind | you said something else in another chat; one click tells the agent that does not know |
-| Being worked on now | an agent has it |
-| Nothing left to do | done, answered, or replaced by something you said later |
+| Waiting for you | Use **Reply in chat** to answer in the original app when a chat link is available. |
+| Changed instructions | Compare both messages. Only **Send new instruction** passes your newer message to the earlier chat. |
+| Unfinished | See what is missing and whether another agent is working on it. |
+| In progress | An agent is working on your request. |
+| Checking | Last Word is checking the agent's answer. |
+| Hidden for now | You hid the request for 12 hours. |
+| Finished | The agent answered, the work was marked done, or a newer instruction replaced it. |
 
-Each one can be opened in its chat, marked as done, or hidden for 12 hours; both can be undone. Arrow keys move, `E` marks as done, `/` searches. Every line says whether it is in Claude Code or Codex, and you can look at one app or one chat only.
+You can dismiss a question, mark a request done, or hide it for 12 hours. **Undo** reverses those actions. Arrow keys move, `E` dismisses or marks done, `Esc` closes details, and `/` searches.
 
 **It keeps itself up to date.** What waits, what is being worked on and which chats you archived come straight from the records both apps keep, within seconds. Whether something is done takes a reader: while you look at the page, your own Claude Code reads each new answer, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A chat you archive or delete waits for nothing any more.
 
