@@ -27,7 +27,11 @@ A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 t
 
 ## The page
 
-Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It works like a mail inbox: what needs you is on top, what is done is folded away, and a click shows the details beside the list.
+Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It has two views.
+
+**Every session** shows all your chats, in Claude Code and Codex together: what each one is doing right now, which one waits for you, and what is not finished in it. Unfold one to see everything you asked there.
+
+**What's left to do** works like a mail inbox: what needs you is on top, what is done is folded away, and a click shows the details beside the list.
 
 | | |
 |---|---|
@@ -62,7 +66,7 @@ Just work. To see your page, type `/last-word` (Claude Code) or `$last-word` (Co
 ```bash
 python3 -I last_word.py list                # your orders of the last day, in the chats of the project you are in
 python3 -I last_word.py tell <a> <b>        # give the chat of the older of two orders the newer one
-python3 -I page.py                          # the address of your page
+open "$(python3 -I page.py)"                # open your page without an agent (xdg-open on Linux)
 ```
 
 Tests: `python3 -m unittest` in this folder.
