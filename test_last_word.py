@@ -99,6 +99,48 @@ class LastWord(unittest.TestCase):
         self.types("a", "<system-reminder>x</system-reminder>\nstop it <pasted_content>log</pasted_content>")
         self.assertIn('user: "stop it <pasted_content>log</pasted_content>"', self.run_script("list"))
 
+    def test_automatic_prompts_do_not_become_orders_or_news(self):
+        suggestion = "This is an app-generated request for a suggested next user message. The user did not write this message.\n\nDraft a suggestion."
+        resume = "The context window filled up while you were working, so the conversation was compacted. Please continue from where you left off."
+        self.types("a", suggestion, app="codex", transcript_path=None)
+        self.types("b", resume)
+        self.types("c", "a new kind of app notice", turnOrigin="host_synthetic")
+        self.codex("automation_heartbeat_scheduled")
+        self.types("a", "scheduled follow-up", app="codex", turn_id="t")
+        self.assertEqual(self.types("human", "Why did it say " + resume), "")
+        self.assertEqual(self.ids(), ["1"])
+        self.memory(lambda m: m["orders"].append(dict(m["orders"][0], id=9, text=suggestion, chat="old")))
+        self.assertEqual(self.ids(), ["1"])
+        self.assertNotIn("Draft a suggestion", self.types("d", "Continue"))
+
+    def test_delayed_events_require_a_real_user_message(self):
+        self.codex("composer")
+        self.types("a", "check this", app="codex", turn_id="t")
+        self.codex({"type": "item_completed", "item": {"type": "AgentMessage", "content": [{"text": "UserMessage is an event type"}]}},
+                   ("This is an app-generated request for a suggested next user message. The user did not write this message.", None),
+                   ("This is an app-generated image I want to change", "86772a52-7613-412d-9a53-b16d060ca7f9"))
+        self.works("a", app="codex")
+        self.assertCountEqual([o["text"] for o in json.loads(self.memory())["orders"]],
+                              ["check this", "This is an app-generated image I want to change"])
+
+    def test_only_card_answers_are_the_persons_words(self):
+        replies = [{"question": "What day?", "answer": "Monday"}, {"question": "Which cities?", "answer": ["Bath", "York"]},
+                   {"question": "Publish?", "answer": "[User did not answer this question]"}]
+        self.types("a", "<send_user_message_question_reply>" + json.dumps(replies) + "</send_user_message_question_reply>", app="codex")
+        order, = json.loads(self.memory())["orders"]
+        self.assertEqual(order["text"], "Monday\nBath, York")
+        self.assertEqual(order["asked"], "What day? Which cities?")
+
+    def test_scheduled_turn_is_not_reimported_on_the_next_hook(self):
+        self.codex("automation_heartbeat_scheduled")
+        self.types("a", "Recurring reminder", app="codex", turn_id="t")
+        def submitted(text):
+            return {"type": "item_completed", "turn_id": "t", "item": {"type": "UserMessage", "id": text,
+                    "client_id": "86772a52-7613-412d-9a53-b16d060ca7f9", "content": [{"text": text}]}}
+        self.codex(submitted("Recurring reminder"), submitted("My actual reply"))
+        self.works("a", app="codex", turn_id="t")
+        self.assertEqual([o["text"] for o in json.loads(self.memory())["orders"]], ["My actual reply"])
+
     def test_what_an_agent_types_in_the_users_place_is_not_theirs(self):
         me = pwd.getpwuid(os.getuid()).pw_name
         for text in ("From Codex migration, not %s. Coordination only." % me, "From Codex Shop front, coordination only, not %s: read the inbox" % me.swapcase(), 'From the Claude Code session "Shop", not typed by %s: done' % me):

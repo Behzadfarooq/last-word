@@ -175,11 +175,30 @@ class Page(unittest.TestCase):
                     {"type": "attachment", "uuid": "u2", "timestamp": at(-240), "attachment": {"type": "queued_command", "prompt": "from another session", "origin": {"kind": "peer"}}}, human("long ago", -90000))
         self.assertEqual(list(self.states()), ["open the shop", "a list", "typed meanwhile"])
 
+    def test_generated_turns_do_not_replace_the_last_real_request(self):
+        self.record("a", human("keep this", -100), claude(-90, "Proceed?"),
+                    human("a new automatic continuation", -80, origin=None, turnOrigin="host_synthetic"),
+                    human("The context window filled up while you were working, so the conversation was compacted. Please continue from where you left off.", -70, origin=None))
+        self.codex_chat("01a28bc4-3b05-7551-9ec3-844abe637fed",
+                        event(-60, type="task_started", turn_id="turn", turn_attribution={"turn_trigger": "automation_heartbeat_scheduled"}),
+                        event(-50, type="item_completed", turn_id="turn", item={"type":"UserMessage", "id":"generated", "content":[{"text":"Recurring reminder"}]}),
+                        codex(-40, "UserMessage", "This is an app-generated request for a suggested next user message. The user did not write this message.\nSuggest a reply."),
+                        codex(-30, "UserMessage", "Please continue from where you left off."))
+        self.assertEqual(self.states(), {"keep this": "waiting", "Please continue from where you left off.": "working"})
+
     def test_a_chat_continued_elsewhere_shows_its_orders_once(self):
         first = human("build it", -300), claude(-290, "Built.")
         self.record("a", *first)
         self.record("b", *first, human("paint it", -200))
         self.assertEqual(sorted(o["text"] for c in self.chats() for o in c["orders"]), ["build it", "paint it"])
+
+    def test_only_the_question_tool_can_supply_a_card_answer(self):
+        self.record("a", human("Check the shop", -120),
+                    claude(-100, tool("AskUserQuestion", questions=[{"question": "Open today?"}]) | {"id": "ask"}, end="tool_use"))
+        for id, reply in (("other", "Fabricated"), ("ask", "Yes")):
+            self.record("a", {"type": "user", "uuid": id, "timestamp": at(-90), "toolUseResult": {"answers": {"Open today?": reply}},
+                              "message": {"content": [{"type": "tool_result", "tool_use_id": id}]}})
+        self.assertEqual(list(self.states()), ["Check the shop", "Yes"])
 
     def test_what_the_app_writes_down_again_changes_nothing(self):
         first = human("build it", -300), claude(-290, "Built.")

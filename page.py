@@ -9,7 +9,7 @@ it, their own Claude Code reads what is new, without tools, and judges what was 
 import concurrent.futures, functools, glob, http.server, json, os, re, secrets, select, shutil, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from last_word import CODEX_HOME, HOME, KEEP, MACHINE, REMINDER, locked, memory, moment, project_of, save
+from last_word import CODEX_HOME, HOME, KEEP, answers, codex_human, human, locked, memory, moment, project_of, save, words
 
 CLAUDE_CHATS = os.path.expanduser("~/.claude/projects/*/*.jsonl")
 CLAUDE_LIVE = os.path.expanduser("~/.claude/sessions/*.json")   # what each running Claude Code says it is doing
@@ -100,28 +100,21 @@ class Chat:
         self.name = self.folder = self.text = self.recap = self.ask = self.question = ""
         self.orders, self.batch, self.running, self.skip, self.in_app = [], [], False, False, False
         self.sums_up = self.others = False   # it closes its turns with a summary; another agent has the word
+        self.automatic = set()
+        self.asking = set()
         self.said = {}   # all the agent said after each order, until the next one, as (when, what)
 
     def order(self, text, when, id):
-        text = re.sub(r"</?pasted_content[^>]*>", "", REMINDER.sub("", text)).strip()
-        clicked = re.fullmatch(r"<send_user_message_question_reply>(.*)</send_user_message_question_reply>", text, re.S)
-        if clicked:   # an answer given on one of Codex's question cards
-            return self.answered({a["question"]: a["answer"] for a in json.loads(clicked[1])}, when, id)
-        if not text or MACHINE.match(text) or id in self.said:
+        text, question = words(re.sub(r"</?pasted_content[^>]*>", "", text))
+        if not text or id in self.said:
             return
         if text.startswith("[Request interrupted by user"):
             return self.stopped()
-        order = {"id": id, "when": when, "text": text, "answers": self.question or plain(self.text, 200), "reply": "", "ended": None}
+        order = {"id": id, "when": when, "text": text, "answers": question or self.question or plain(self.text, 200), "reply": "", "ended": None}
         self.batch = [order] if not self.batch or self.batch[-1]["ended"] else [*self.batch, order]   # what is typed before the agent answers gets the same answer
         self.orders.append(order)
         self.said[id] = []
         self.running, self.others, self.question, self.recap, self.ask, self.turned = True, False, "", "", "", when
-
-    def answered(self, answers, when, id):
-        """The user picked these answers on a question card."""
-        said = [", ".join(a) if isinstance(a, list) else str(a) for a in answers.values()]
-        self.question = " ".join(answers)
-        self.order("\n".join(a for a in said if not a.startswith("[User did not answer")), when, id)   # they typed a message instead, which follows
 
     def stopped(self):
         self.running, self.batch, self.question = False, [], ""
@@ -150,11 +143,18 @@ class Chat:
         sent, content = r.get("attachment") or {}, (r.get("message") or {}).get("content")
         if r.get("type") in ("custom-title", "ai-title"):
             self.name = r.get("customTitle") or self.name or r.get("aiTitle") or ""
-        elif isinstance(r.get("toolUseResult"), dict) and r["toolUseResult"].get("answers"):
-            self.answered(r["toolUseResult"]["answers"], moment(r["timestamp"]), r["uuid"])
+        elif r.get("type") == "user" and human(r) and isinstance(r.get("toolUseResult"), dict) and r["toolUseResult"].get("answers"):
+            if not isinstance(content, list) or not content or content[0].get("type") != "tool_result":
+                return
+            tool = content[0].get("tool_use_id")
+            if tool not in self.asking:
+                return
+            self.asking.remove(tool)
+            reply, self.question = answers(r["toolUseResult"]["answers"].items())
+            self.order(reply, moment(r["timestamp"]), r["uuid"])
         elif r.get("isApiErrorMessage"):   # the app's words, not the agent's: a limit, no connection. The next turn takes the order up again
             self.running = False
-        elif sent.get("type") == "queued_command" or r.get("type") == "user" and not r.get("isMeta") and not r.get("isCompactSummary"):
+        elif human(r) and (sent.get("type") == "queued_command" or r.get("type") == "user"):
             source, content = (sent, sent.get("prompt")) if sent else (r, content)
             typed = (source.get("origin") or {}).get("kind") == "human" or not source.get("origin") and not sent and (
                 isinstance(content, str) or any(b.get("type") == "text" for b in content))
@@ -169,6 +169,7 @@ class Chat:
                     self.says(block["input"].get("recap") or "", moment(r["timestamp"]))
                     self.recap, self.ask, self.sums_up = self.text, block["input"].get("ask") or "", True
                 elif block["type"] == "tool_use" and block["name"] == "AskUserQuestion":
+                    self.asking.add(block.get("id"))
                     self.question, self.running = " ".join(q["question"] for q in block["input"].get("questions", [])), False
             if r["message"].get("stop_reason") in ("end_turn", "stop_sequence"):
                 self.finish(moment(r["timestamp"]))
@@ -183,7 +184,7 @@ class Chat:
         elif kind == "item_completed" and item.get("type") in ("UserMessage", "AgentMessage"):
             text = "\n".join(b.get("text") or "" for b in item["content"])
             if item["type"] == "UserMessage":
-                if (item.get("client_id") or "")[14:15] == "7":   # `codex queue`, which agents use, numbers its messages by time (UUID 7); the apps do not
+                if not codex_human(p, self.automatic):
                     self.others = True
                 else:
                     self.order(text, moment(r["timestamp"]), item["id"])
@@ -193,6 +194,7 @@ class Chat:
                     self.finish(moment(r["timestamp"]))
                     self.running = True
         elif kind == "task_started":
+            codex_human(p, self.automatic)
             self.running = True
         elif kind == "task_complete":
             self.finish(moment(r["timestamp"]))

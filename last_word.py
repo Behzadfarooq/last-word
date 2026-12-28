@@ -26,6 +26,38 @@ MACHINE = re.compile(r"\s*(?:<(?:task-notification|agent-message|cross-session-m
 REMINDER = re.compile(r"\A(?:\s*<system-reminder[^>]*>.*?</system-reminder[^>]*>)+|(?:<system-reminder[^>]*>(?:(?!<system-reminder).)*?</system-reminder[^>]*>\s*)+\Z", re.S)
 
 
+# Direct prompt hooks and old transcripts sometimes omit the sender.
+AUTOMATIC = re.compile(r"(?:This is an app-generated request for a suggested next user message\. The user did not write this message\."
+                       r"|The context window filled up while you were working, so the conversation was compacted\. Please continue from where you left off\.\Z)")
+
+
+def human(r):
+    return (not (r.get("isSidechain") or r.get("isMeta") or r.get("isCompactSummary"))
+            and r.get("turnOrigin") in (None, "human") and r.get("promptSource") != "system"
+            and (r.get("origin") or {}).get("kind", "human") == "human")
+
+
+def answers(pairs):
+    """Keep question text as context, never as part of what the person said."""
+    questions, replies = [], []
+    for question, value in pairs:
+        reply = ", ".join(value) if isinstance(value, list) else str(value)
+        if reply and not reply.startswith("[User did not answer"):
+            questions.append(question)
+            replies.append(reply)
+    return "\n".join(replies), " ".join(questions)
+
+
+def words(text):
+    text = REMINDER.sub("", text).strip()
+    card = re.fullmatch(r"<send_user_message_question_reply>(.*)</send_user_message_question_reply>", text, re.S)
+    if card:
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            return answers((a["question"], a["answer"]) for a in json.loads(card[1]))
+        return "", ""
+    return ("" if MACHINE.match(text) or AUTOMATIC.match(text) else text), ""
+
+
 @contextlib.contextmanager
 def locked():
     os.makedirs(HOME, mode=0o700, exist_ok=True)
@@ -54,7 +86,10 @@ def memory():
             with open(path, encoding="utf-8") as f:
                 kept = json.load(f)
         before = json.dumps(kept)
-        kept["orders"] = [o for o in kept["orders"] if o["when"] > time.time() - KEEP]
+        for order in kept["orders"]:   # older versions stored complete question cards
+            if order["text"].startswith("<send_user_message_question_reply>"):
+                order["text"], order["asked"] = words(order["text"])
+        kept["orders"] = [o for o in kept["orders"] if o["when"] > time.time() - KEEP and o["text"] and not AUTOMATIC.match(o["text"])]
         yield kept
         if json.dumps(kept) != before:
             save(path, kept)
@@ -71,7 +106,24 @@ def moment(iso):
     return datetime.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
 
 
-def typed_meanwhile(path, start):
+def codex_human(event, automatic):
+    """The first message of an automated turn can have an ordinary client id. Later replies can be human."""
+    turn = event.get("turn_id")
+    if event.get("type") == "task_started":
+        source = (event.get("turn_attribution") or {}).get("turn_trigger")
+        if source in ("composer", "remote_ios", "edit_user_message", "send_user_message_async_question"):
+            return True
+        if source and turn:
+            automatic.clear()
+            automatic.add(turn)
+        return False
+    if turn in automatic:
+        automatic.remove(turn)
+        return False
+    return (event["item"].get("client_id") or "")[14:15] != "7"   # codex queue
+
+
+def typed_meanwhile(path, start, automatic):
     """(text, time) of what the user typed since, as the chat's record has it, and where that ends now."""
     typed = []
     with open(path, "rb") as f:
@@ -84,27 +136,34 @@ def typed_meanwhile(path, start):
                 with contextlib.suppress(ValueError):   # a line the app never finished
                     r = json.loads(line)
                     sent = r.get("attachment") or {}
-                    if (sent.get("origin") or {}).get("kind") == "human":
+                    if r.get("type") == "attachment" and sent.get("type") == "queued_command" and human(r) and (sent.get("origin") or {}).get("kind") == "human":
                         text = sent["prompt"]
                         typed.append((text if isinstance(text, str) else "\n".join(b.get("text", "") for b in text), moment(r["timestamp"])))
-            elif b'"UserMessage"' in line and b'"item_completed"' in line:   # Codex's
+            elif b'"task_started"' in line or b'"UserMessage"' in line and b'"item_completed"' in line:
                 with contextlib.suppress(ValueError, KeyError):
                     r = json.loads(line)
-                    message = r["payload"]["item"]
-                    if (message.get("client_id") or "")[14:15] != "7":   # `codex queue`, which agents use, numbers its messages by time (UUID 7); the apps do not
-                        typed.append(("\n".join(b.get("text") or "" for b in message["content"]), moment(r["timestamp"])))
+                    if r.get("type") != "event_msg":
+                        continue
+                    event = r["payload"]
+                    if event["type"] == "task_started":
+                        codex_human(event, automatic)
+                    elif event["type"] == "item_completed" and event["item"]["type"] == "UserMessage" and codex_human(event, automatic):
+                        typed.append(("\n".join(b.get("text") or "" for b in event["item"]["content"]), moment(r["timestamp"])))
     return typed, start
 
 
-def surely_typed(tail, turn):
+def surely_typed(tail, turn, automatic):
     """Whether the message a Codex hook was called with is the user's. Agents send messages too, and only the record, once
     the message is in it, tells them apart; but the first message of a turn that the user began is theirs."""
     for line in reversed(tail):
         if '"task_started"' in line and turn in line:
-            return not re.search(r'"turn_trigger":"(?:queue|app_tool_send_message|resume_interrupted_task)"', line)
+            with contextlib.suppress(ValueError, KeyError):
+                event = json.loads(line)["payload"]
+                if event.get("type") == "task_started" and event.get("turn_id") == turn:
+                    return codex_human(event, automatic)
         if '"UserMessage"' in line and '"item_completed"' in line:
             break
-    return not tail
+    return not tail and not turn
 
 
 def tail_of(path):
@@ -160,18 +219,25 @@ def hook(event):
     chat, record = event["session_id"], event.get("transcript_path") or ""
     app = "Claude Code" if "/.claude/" in record else "Codex"
     tail = tail_of(record)
-    typed = [(event["prompt"], time.time())] if event["hook_event_name"] == "UserPromptSubmit" and (app == "Claude Code" or surely_typed(tail, event.get("turn_id", ""))) else []
+    typed = []
     with memory() as kept:
         says = []
+        pending = kept.setdefault("automatic", {})
+        automatic = set(pending.pop(chat, []))
+        if event["hook_event_name"] == "UserPromptSubmit" and human(event):
+            if app == "Claude Code" or surely_typed(tail, event.get("turn_id", ""), automatic):
+                typed.append((event["prompt"], time.time()))
         if os.path.exists(record):
-            meanwhile, kept["read"][chat] = typed_meanwhile(record, kept["read"].get(chat, os.path.getsize(record)))
+            meanwhile, kept["read"][chat] = typed_meanwhile(record, kept["read"].get(chat, os.path.getsize(record)), automatic)
             typed = meanwhile + typed
+        if automatic:
+            pending[chat] = list(automatic)
         for text, when in typed:
-            text = REMINDER.sub("", text).strip()
-            if not text or MACHINE.match(text):
+            text, question = words(text)
+            if not text:
                 continue
             project = project_of(event["cwd"])
-            asked = said_before(tail, when)
+            asked = question or said_before(tail, when)
             last = next((o for o in reversed(kept["orders"]) if o["chat"] == chat), None)
             if last and last["text"] == text and asked in (last["asked"], "") and when - last["when"] < 60:   # reported twice, or now in the record too
                 continue
