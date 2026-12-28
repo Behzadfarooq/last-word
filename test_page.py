@@ -446,11 +446,42 @@ class Page(unittest.TestCase):
         with open(os.path.join(self.home, "opened")) as f:
             self.assertEqual(f.read(), "codex://threads/01a28bc4-3b05-7551-9ec3-844abe637fed")
 
+    def test_live_updates_while_claude_is_busy(self):
+        self.record("a", human("Add the cart", -300), claude(-290, "I will check."))
+        self.write("bin/waits", "")
+        self.write("bin/says", "1 | done | Add the cart |")
+        self.ask("/")
+        client = http.client.HTTPConnection(self.address.hostname, self.address.port, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", "/events?" + urllib.parse.urlencode({"k": "the key", "hours": 72}))
+        stream = client.getresponse()
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.getheader("Content-Type").split(";")[0], "text/event-stream")
+
+        def until(ready):
+            for _ in range(20):
+                line = stream.readline()
+                self.assertTrue(line.startswith(b"data:"))
+                update = json.loads(line[5:])
+                self.assertEqual(stream.readline(), b"\n")
+                self.assertEqual(update["hours"], 72)
+                if ready(update):
+                    return update["chats"]
+            self.fail("No matching update")
+
+        until(lambda data: data["checking"])
+        self.record("a", human("Check stock", -90), claude(-70, "Which warehouse?"))
+        self.assertEqual(until(lambda data: data["chats"][0]["question"])[0]["question"], "Which warehouse?")
+        self.codex_chat("01a28bc4-3b05-7551-9ec3-844abe637fed", codex(-40, "UserMessage", "Check delivery"))
+        self.assertEqual({c["app"] for c in until(lambda data: len(data["chats"]) == 2)}, {"Claude Code", "Codex"})
+        os.remove(os.path.join(self.home, "bin/waits"))
+        until(lambda data: any(o["state"] == "done" for c in data["chats"] for o in c["orders"]))
+
     def test_only_who_knows_the_address_can_look(self):
         self.record("a", human("build it", -300), claude(-290, "Built."))
         page, body = self.ask("/")
         self.assertEqual((page.status, "connect-src 'self'" in page.headers["Content-Security-Policy"], "build it" in body), (200, True, False))
-        for path, method in (("/", "GET"), ("/data", "GET"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST"), ("/later", "POST"), ("/undo", "POST")):
+        for path, method in (("/", "GET"), ("/data", "GET"), ("/events", "GET"), ("/done", "POST"), ("/tell", "POST"), ("/open", "POST"), ("/later", "POST"), ("/undo", "POST")):
             self.assertEqual(self.ask(path, method, key="")[0].status, 404)
             self.assertEqual(self.ask(path, method, key="ключ")[0].status, 404)
             self.assertEqual(self.ask(path, method, host="evil.example:%d" % self.address.port)[0].status, 404)

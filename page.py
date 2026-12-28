@@ -6,7 +6,7 @@ It reads the records both apps keep of every chat and changes none of them. The 
 under an address nobody can guess, and stops by itself ten minutes after it was last looked at. While the user looks at
 it, their own Claude Code reads what is new, without tools, and judges what was carried out. Nothing else leaves the computer.
 """
-import concurrent.futures, functools, glob, http.server, json, os, re, secrets, shutil, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request
+import concurrent.futures, functools, glob, http.server, json, os, re, secrets, select, shutil, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from last_word import CODEX_HOME, HOME, KEEP, MACHINE, REMINDER, locked, memory, moment, project_of, save
@@ -16,7 +16,10 @@ CLAUDE_LIVE = os.path.expanduser("~/.claude/sessions/*.json")   # what each runn
 CLAUDE_APP = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json")
 CODEX_CHATS = CODEX_HOME + "/sessions/**/*.jsonl"
 CODEX_ARCHIVE = CODEX_HOME + "/archived_sessions/*.jsonl"
+RECORDS = (("Claude Code", CLAUDE_CHATS), ("Codex", CODEX_CHATS), ("Codex", CODEX_ARCHIVE))
 MARKS = os.path.join(HOME, "marks.json")
+WATCHED = tuple(path for _, path in RECORDS) + (CLAUDE_LIVE, CLAUDE_APP, CODEX_HOME + "/state_*.sqlite",
+                                              CODEX_HOME + "/state_*.sqlite-wal", MARKS, os.path.join(HOME, "memory.json"))
 RUNNING = os.path.join(HOME, "page.json")
 QUIET = 15 * 60       # seconds without a sign of life after which a chat that has not answered counts as stopped
 UNWATCHED = 10 * 60   # seconds after which the page stops when nobody looks at it
@@ -24,6 +27,7 @@ ACTING = threading.Lock()   # one click or one set of judgements at a time
 HIDDEN = 12 * 3600    # seconds an order stays out of the way after "Hide"
 LOOKING = 15          # seconds the page counts as looked at after it last asked while it was on the screen
 PAUSE = 1             # seconds between two looks at the records while the page is looked at
+WATCH = 0.25          # how often a visible page checks file metadata, independently of Claude
 SOON = 20             # seconds between two readings of one project, after a turn ended or the user said something
 WORKING = 60          # the same while its agents only say how far they are
 LATER = 300           # the same after a failure, or for what Claude left out
@@ -246,9 +250,21 @@ class Chats:
         self.checking, self.trouble, self.said = "", "", {}
         self.tried, self.failed = {}, set()   # when each project was last read, and where that went wrong
 
+    def revision(self):
+        """Check for new, changed and removed records without reading their contents."""
+        files = {}
+        for pattern in WATCHED:
+            for path in glob.iglob(pattern, recursive=True):
+                try:
+                    stat = os.stat(path)
+                    files[path] = stat.st_mtime_ns, stat.st_size
+                except FileNotFoundError:
+                    continue
+        return files, self.checking, self.trouble, int(time.time() // 60)
+
     def refresh(self):
         since = time.time() - self.hours * 3600
-        for app, pattern in (("Claude Code", CLAUDE_CHATS), ("Codex", CODEX_CHATS), ("Codex", CODEX_ARCHIVE)):
+        for app, pattern in RECORDS:
             for path in glob.glob(pattern, recursive=True):
                 key = os.path.basename(path)   # one chat can be reached through two folders
                 try:
@@ -504,6 +520,21 @@ def serve(token):
                 if "visible" in given:
                     watched[:] = time.time(), shown
                 self.answer(200, "application/json", json.dumps(shown.everything(), ensure_ascii=False).encode())
+            elif path == "/events":
+                self.answer(200, "text/event-stream")
+                previous = None
+                while True:
+                    looked[0] = time.time()
+                    watched[:] = looked[0], shown
+                    revision = shown.revision()
+                    if revision != previous:
+                        try:
+                            self.wfile.write(b"data: " + json.dumps(shown.everything()).encode() + b"\n\n")
+                        except ConnectionError:
+                            return
+                        previous = revision
+                    if select.select([self.connection], [], [], WATCH)[0]:   # the browser closed the stream
+                        return
             else:
                 self.send_error(404)
 
@@ -527,13 +558,16 @@ def serve(token):
                     return self.send_error(404)
             self.answer(200, "application/json", b"{}")
 
-        def answer(self, status, kind, body):
+        def answer(self, status, kind, body=None):
             self.send_response(status)
-            for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
+            if body is not None:
+                self.send_header("Content-Length", str(len(body)))
+            for name, value in (("Content-Type", kind), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
                                 ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'")):
                 self.send_header(name, value)
             self.end_headers()
-            self.wfile.write(body)
+            if body is not None:
+                self.wfile.write(body)
 
         def log_message(self, *_):
             pass

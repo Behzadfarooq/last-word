@@ -308,7 +308,9 @@ async function send(path, o, said) {
     const query = new URLSearchParams({ k: token, hours: $("hours").value, id: o.id, was: o.was });
     const answer = await fetch(path + "?" + query, { method: "POST" });
     if (!change && answer.ok) return;
-    await load(true);
+    const response = await fetch("/data?" + query);
+    if (!response.ok) throw Error(response.status);
+    receive(await response.json(), true);
     if (!answer.ok) toast("That request changed. Check it again.");
     else if (said) toast(said, data.byId.get(o.id));   // Undo only the version we just saw
   } catch {
@@ -500,8 +502,11 @@ function draw() {
   scrollTo(0, top);
 }
 
-let touched = Date.now();
-for (const sign of ["pointermove", "keydown", "wheel"]) addEventListener(sign, () => { touched = Date.now(); }, { passive: true });
+let touched = Date.now(), stream, pending;
+for (const sign of ["pointermove", "keydown", "wheel"]) addEventListener(sign, () => {
+  touched = Date.now();
+  if (!stream) watch();
+}, { passive: true });
 /** Whether somebody looks at this page. Reading what is new uses their plan, so it stops when nobody does. An app's pane can
     say that it is visible when it is not; it then draws hardly any frames. */
 async function watched() {
@@ -516,30 +521,37 @@ async function watched() {
   return frames > 4;
 }
 
-async function load(afterAction = false) {
-  const looking = await watched();
-  let text;
-  try {
-    const answer = await fetch("/data?k=" + encodeURIComponent(token) + "&hours=" + $("hours").value + (looking ? "&visible=1" : ""));
-    if (!answer.ok) throw Error(answer.status);
-    text = await answer.text();
-  } catch {
+function pause() {
+  stream?.close();
+  stream = null;
+  $("news").className = "";
+  $("news").textContent = "Paused";
+}
+
+async function watch() {
+  if (!await watched() || document.hidden) return pause();
+  if (stream) return;
+  stream = new EventSource("/events?" + new URLSearchParams({ k: token, hours: $("hours").value }));
+  stream.onmessage = e => receive(JSON.parse(e.data));
+  stream.onerror = () => {
     $("panes").classList.add("stale");
     $("news").className = "";
-    $("news").textContent = "Offline";
+    $("news").textContent = "Reconnecting…";
     $("problem").hidden = false;
     $("problem").textContent = "Can’t reach Last Word. Type /last-word in Claude Code or $last-word in Codex to reopen it.";
     last = "";
-    return;
-  }
-  const now = JSON.parse(text);
-  if (now.hours !== +$("hours").value) return;   // the answer to an earlier choice
+  };
+}
+
+function receive(now, afterAction = false) {
+  if (now.hours !== +$("hours").value || (now.hours === data?.hours && now.now < data.now)) return;
   $("problem").hidden = !now.trouble;
   $("problem").textContent = now.trouble ? now.trouble + " Retrying in five minutes." : "";
-  $("news").className = looking && !now.trouble ? "live" : "";
-  $("news").textContent = now.trouble ? "Check failed" : !looking ? "Paused" : now.checking ? "Checking…" : "Live";
+  $("news").className = now.trouble ? "" : "live";
+  $("news").textContent = now.trouble ? "Check failed" : now.checking ? "Checking…" : "Live";
   $("news").title = now.checking || "Updates automatically while you’re here.";
-  if (!afterAction && getSelection().toString()) return;   // nothing moves while something is being copied
+  if (!afterAction && getSelection().toString()) { pending = now; return; }
+  pending = null;
   const same = JSON.stringify({ ...now, now: Math.floor(now.now / 60) });
   if (same === last) return;
   last = same;
@@ -553,7 +565,12 @@ async function load(afterAction = false) {
   draw();
 }
 
-$("hours").addEventListener("change", () => { picked = last = ""; $("panes").classList.add("stale"); load(); });
+$("hours").addEventListener("change", () => {
+  picked = last = "";
+  $("panes").classList.add("stale");
+  pause();
+  watch();
+});
 $("chat").addEventListener("change", resetFilter);
 $("search").addEventListener("input", () => { picked = ""; shown = 50; if (data) draw(); });
 for (const b of document.querySelectorAll(".views button")) b.addEventListener("click", () => { view = b.dataset.view; picked = ""; shown = 50; if (data) draw(); });
@@ -574,8 +591,10 @@ addEventListener("keydown", e => {
   }
   else if (e.key === "/") { e.preventDefault(); $("search").focus(); }
 });
-document.addEventListener("visibilitychange", () => document.hidden || load());
-load();
-setInterval(load, 3000);
+document.addEventListener("selectionchange", () => { if (pending && !getSelection().toString()) receive(pending); });
+document.addEventListener("visibilitychange", watch);
+addEventListener("pagehide", pause);
+addEventListener("pageshow", watch);
+setInterval(watch, 10000);   // local visibility check only, no request while connected
 </script>
 </html>

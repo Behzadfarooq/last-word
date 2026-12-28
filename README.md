@@ -45,7 +45,9 @@ Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with eve
 
 You can dismiss a question, mark a request done, or hide it for 12 hours. **Undo** reverses those actions. Arrow keys move, `E` dismisses or marks done, `Esc` closes details, and `/` searches.
 
-**It keeps itself up to date.** What waits, what is being worked on and which chats you archived come straight from the records both apps keep, within seconds. Whether something is done takes a reader: while you look at the page, your own Claude Code reads each new answer, without any tools and without leaving a chat behind. It turns "yes, delete them" into "Delete the 283 leftover test folders" and says what is still missing. A chat you archive or delete waits for nothing any more.
+**No refresh needed.** While the page is visible, the local server checks file times and sizes every quarter second. It streams changes to your browser. You can see a new question or a chat start working as soon as the app records it and Last Word picks it up. The stream pauses when you hide the page.
+
+**Deciding what’s finished takes longer.** Your own Claude Code reads new replies separately, without tools or a saved chat. It can turn "yes, delete them" into "Delete the 283 leftover test folders" and explain what's missing. New chat activity keeps appearing during that check.
 
 **What it uses of your plan:** the first time it reads the whole day, for a very full one (300 messages in 16 chats) one to two minutes and roughly 150,000 tokens. After that only what is new, about 1,000 to 2,500 tokens when an agent finishes a turn, at most every 20 seconds per project. It reads nothing while the page is not on your screen, or an hour after you last touched it.
 
