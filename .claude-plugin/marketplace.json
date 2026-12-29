@@ -1,0 +1,15 @@
+{
+  "name": "last-word",
+  "description": "Keep Claude Code and Codex chats in sync when you change an instruction.",
+  "owner": {
+    "name": "Behzad Farooq"
+  },
+  "plugins": [
+    {
+      "name": "last-word",
+      "source": "./plugin",
+      "description": "Keep Claude Code and Codex chats in sync when you change an instruction.",
+      "strict": false
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "last-word",
+  "description": "Keep Claude Code and Codex chats in sync when you change an instruction.",
+  "skills": "./skills/"
+}

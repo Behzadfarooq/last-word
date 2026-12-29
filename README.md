@@ -1,8 +1,32 @@
-# last-word
+# Last Word
 
-A skill for Claude Code and Codex, for people who work in several chats at once. You tell one agent to set up a separate server. Two minutes later, in another chat, you say "no, nothing separate". The first agent never hears it and keeps building.
+Last Word catches conflicting instructions across your Claude Code and Codex chats. It asks before passing your newest instruction to another chat.
 
-last-word makes your newest word count everywhere. The agent you are talking to says something like:
+Chats in the same project can share your words across model providers. [See what leaves your computer](#what-leaves-your-machine).
+
+## Install
+
+On macOS or Linux, paste the line for your app into Terminal. Use both lines if you use both apps. You need Python 3.9+, Git and the current CLI for each app you choose.
+
+**Claude Code**
+
+```sh
+claude plugin install last-word --marketplace Behzadfarooq/last-word
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add Behzadfarooq/last-word && codex plugin add last-word@last-word && codex
+```
+
+Codex asks for approval at startup. If only Last Word’s two commands are pending, choose **Trust all and continue**. If anything else is listed, choose **Review hooks** and approve only what you recognize. Updates can require another review.
+
+## Try it
+
+Last Word starts working in new chats. Ask **“Open Last Word”** to see your chats. You can also type `/last-word` in Claude Code or select Last Word from the `$` menu in Codex. The page uses Claude Code to judge which requests are finished.
+
+Suppose you tell one agent to set up a separate server. Two minutes later, in another chat, you say "no, nothing separate". Last Word can ask you to confirm the change.
 
 > At 3:35 you told the Codex chat "Drive setup" to set up the separate server and app. Shall I tell it that you dropped them?
 
@@ -27,7 +51,7 @@ A replay of one real day (418 messages in 17 chats) gave 93 notes of about 650 t
 
 ## The page
 
-Type `/last-word` (Claude Code) or `$last-word` (Codex). One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It has two views.
+Ask the agent to open Last Word. One page opens with everything you asked your agents in the last day, three days or week, in both apps together. It has two views.
 
 **Chats** opens first. Choose **All chats**, **Claude Code** or **Codex** to see the chats for that app and how many there are. Use **By chat** to pick a single conversation. **Needs you** puts questions and changed instructions at the top. Select a row to see your request, the reply and the other requests in the chat.
 
@@ -53,28 +77,6 @@ You can dismiss a question, mark a request done, or hide it for 12 hours. **Undo
 
 It works on what the apps already recorded, so you see your past days at once, with or without the hook.
 
-## Install
-
-```bash
-git clone https://github.com/Behzadfarooq/last-word ~/.claude/skills/last-word
-mkdir -p ~/.agents/skills && ln -s ~/.claude/skills/last-word ~/.agents/skills/   # also use it from Codex
-python3 -I ~/.claude/skills/last-word/last_word.py on
-```
-
-`on` adds one hook to `~/.claude/settings.json` and `~/.codex/hooks.json` and leaves everything else in them alone; `off` takes it out. Codex asks you to review a new hook before it runs it: type `/hooks` there. It needs Python 3.9 or newer on macOS or Linux, and nothing else.
-
-## Use
-
-Just work. To see your page, type `/last-word` (Claude Code) or `$last-word` (Codex). To look for opposite orders in a project, ask "did I tell two chats different things?". [SKILL.md](SKILL.md) is what the agent follows. By hand:
-
-```bash
-python3 -I last_word.py list                # your orders of the last day, in the chats of the project you are in
-python3 -I last_word.py tell <a> <b>        # give the chat of the older of two orders the newer one
-open "$(python3 -I page.py)"                # open your page without an agent (xdg-open on Linux)
-```
-
-Tests: `python3 -m unittest` in this folder.
-
 ## Known limits
 
 - It is new. Tried so far on macOS: in real Codex runs, where it raised an opposite order by itself and stopped a working agent, and switched on in live Claude Code chats, where no clash has come up yet.
@@ -93,3 +95,25 @@ Tests: `python3 -m unittest` in this folder.
 - **The page is served only to your own computer,** under an address with a random key, and stops ten minutes after you last looked. While you look at it, it sends your orders and the agents' answers, Codex ones too, to Anthropic through your Claude Code.
 - **The hook sends nothing.** Your messages of the last day are kept in `~/.last-word`, readable only by you.
 - **What the agent is shown goes to its model provider,** like everything in a chat. So words you typed in a Codex chat can reach Anthropic through a Claude chat of the same project, and the other way round. Leave it off if you keep the two apart on purpose.
+
+<details>
+<summary>Prefer to install inside Claude Code?</summary>
+
+In Claude Code 2.1.337 or later, type `/plugin install` and paste `Behzadfarooq/last-word` after a space. [Claude Code installation guide](https://code.claude.com/docs/en/plugins/install#install-from-a-git-address).
+
+</details>
+
+## Remove
+
+In Claude Code, enter `/plugin uninstall last-word@last-word`. For Codex, run `codex plugin remove last-word@last-word` in Terminal. Start a new chat after removing the plugin. Your local notes remain on your computer.
+
+<details>
+<summary>Already installed with git clone?</summary>
+
+If you used the old three-command setup, you can keep it. To switch to the plugin, first run `python3 -I last_word.py off` from your original checkout. That turns off the old integration in both apps. Install the plugin in each app you want. Do not run the old `on` command alongside the plugin.
+
+</details>
+
+## Development
+
+Run `python3 -B -m unittest` from the repository root.

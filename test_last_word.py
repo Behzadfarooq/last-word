@@ -1,5 +1,6 @@
 """What last_word.py remembers, whom it tells, and what it leaves alone. Run: python3 -m unittest test_last_word (in this folder)."""
-import json, os, pwd, re, subprocess, sys, tempfile, time, unittest
+import json, os, pwd, re, shutil, subprocess, sys, tempfile, time, unittest
+from pathlib import Path
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_word.py")
 
@@ -334,6 +335,23 @@ class LastWord(unittest.TestCase):
         self.types("a", "a private order")
         folder = os.path.join(self.home, ".last-word")
         self.assertEqual([os.stat(p).st_mode & 0o777 for p in (folder, os.path.join(folder, "memory.json"))], [0o700, 0o600])
+
+    def test_plugin_can_share_an_order_from_an_install_path_with_spaces(self):
+        root = Path(SCRIPT).parent
+        listing = json.loads((root / ".claude-plugin/marketplace.json").read_text())["plugins"][0]
+        plugin = json.loads((root / "plugin/.codex-plugin/plugin.json").read_text())
+        self.assertEqual(plugin["name"], listing["name"])
+        self.assertTrue((root / listing["source"] / plugin["skills"] / plugin["name"] / "SKILL.md").is_file())
+        hooks = json.loads((root / "plugin/hooks/hooks.json").read_text())["hooks"]
+        installed = Path(self.home, "Plugin cache")
+        shutil.copytree(root / listing["source"], installed)
+        for event in ("UserPromptSubmit", "PostToolUse"):
+            group, = hooks[event]
+            command, = group["hooks"]
+            payload = dict(hook_event_name=event, session_id="a", cwd=self.home + "/shop", prompt="use blue")
+            subprocess.run(["sh", "-c", command["command"]], check=True, input=json.dumps(payload), text=True,
+                           env={"HOME": self.home, "CLAUDE_PLUGIN_ROOT": str(installed), "PATH": os.environ["PATH"]})
+        self.assertIn('user: "use blue"', self.types("b", "use green"))
 
     def test_on_and_off_leave_the_rest_of_the_settings(self):
         claude, codex = os.path.join(self.home, ".claude/settings.json"), os.path.join(self.home, ".codex/hooks.json")
